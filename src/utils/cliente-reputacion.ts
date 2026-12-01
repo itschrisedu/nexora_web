@@ -27,12 +27,24 @@ export function getClienteReputacion(c: {
     };
   }
 
-  const score = Number(c.score ?? c.scoringCredito ?? 100);
+  const score = Number(c.score ?? c.scoringCredito ?? 0);
   const totalCompras = Number(c.totalCompras ?? 0);
   const comprasSinAtraso = Number(c.comprasSinAtraso ?? 0);
   const atrasos = Number(c.atrasoConsecutivo ?? 0);
   const nivel = c.nivelCredito || 'SIN_CREDITO';
   const activo = c.activo !== false;
+
+  // 0. Cliente nuevo sin historial ni atrasos (score inicial 0)
+  if (activo && totalCompras === 0 && atrasos === 0 && score === 0 && nivel === 'SIN_CREDITO') {
+    return {
+      tipo: 'REGULAR',
+      label: 'Cliente Nuevo / Regular',
+      badgeClass: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20 font-semibold shadow-2xs',
+      icon: '👤',
+      descripcion: 'Cliente nuevo en la plataforma',
+      colorTexto: 'text-blue-600 dark:text-blue-400',
+    };
+  }
 
   // 1. Moroso / Bloqueado / Alto riesgo
   if (!activo || atrasos >= 2 || score < 40) {

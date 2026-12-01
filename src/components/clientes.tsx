@@ -111,6 +111,10 @@ function scoreColor(s: number) {
   return "text-red-500";
 }
 
+function getScoreValue(c: { score?: number; scoringCredito?: number } | null | undefined) {
+  return Number(c?.score ?? c?.scoringCredito ?? 0);
+}
+
 export default function ClientesComponent({ online, activeSucursalId, sucursales }: ClientesProps) {
   // Pestañas de Navegación
   const [vista, setVista] = useState<'DIRECTORIO' | 'INACTIVOS'>('DIRECTORIO');
@@ -266,7 +270,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
               saldoAFavor: c.saldoAFavor ? Number(c.saldoAFavor) : 0,
               limiteCredito: c.limiteCredito || 0,
               cupoDisponible: c.cupoDisponible || 0,
-              score: c.score || 100,
+              score: getScoreValue(c),
               nivelCredito: c.nivelCredito || "SIN_CREDITO",
             }))
           );
@@ -460,7 +464,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
           cedula: numDoc ? numDoc.trim() : "S/N",
           email: email.trim() || undefined,
           telefono: telNormalizado,
-          limiteCredito: 0, cupoDisponible: 0, score: 100, nivelCredito: "SIN_CREDITO",
+          limiteCredito: 0, cupoDisponible: 0, score: 0, nivelCredito: "SIN_CREDITO",
         });
         setSuccess("Cliente registrado localmente (offline).");
       }
@@ -753,7 +757,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                 const limite = Number(c.limiteCredito ?? 0);
                 const utilizado = Number(c.creditoUtilizado ?? 0);
                 const disponible = Number(c.creditoDisponible ?? c.cupoDisponible ?? Math.max(0, limite - utilizado));
-                const scoreVal = Number(c.score ?? c.scoringCredito ?? 100);
+                const scoreVal = getScoreValue(c);
 
                 return (
                   <div
@@ -929,7 +933,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                             {c.email && <div className="text-[10px] text-[var(--muted-foreground)]">{c.email}</div>}
                           </td>
                           <td className="px-4 py-3 text-center">
-                            <span className={`font-bold text-sm ${scoreColor(Number(c.score ?? c.scoringCredito ?? 100))}`}>{Number(c.score ?? c.scoringCredito ?? 100)}</span>
+                            <span className={`font-bold text-sm ${scoreColor(getScoreValue(c))}`}>{getScoreValue(c)}</span>
                           </td>
                           <td className="px-4 py-3 text-center">
                             <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${nivelColor(c.nivelCredito || "SIN_CREDITO")}`}>
@@ -1022,7 +1026,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                   const limite = Number(selected.limiteCredito ?? 0);
                   const utilizado = Number(selected.creditoUtilizado ?? 0);
                   const disponible = Number(selected.creditoDisponible ?? selected.cupoDisponible ?? Math.max(0, limite - utilizado));
-                  const scoreVal = Number(selected.score ?? selected.scoringCredito ?? 100);
+                  const scoreVal = getScoreValue(selected);
 
                   return (
                     <>
@@ -1230,7 +1234,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                 const limite = Number(selected.limiteCredito ?? 0);
                 const utilizado = Number(selected.creditoUtilizado ?? 0);
                 const disponible = Number(selected.creditoDisponible ?? selected.cupoDisponible ?? Math.max(0, limite - utilizado));
-                const scoreVal = Number(selected.score ?? selected.scoringCredito ?? 100);
+                const scoreVal = getScoreValue(selected);
 
                 return (
                   <div className="space-y-3">

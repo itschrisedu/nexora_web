@@ -3868,7 +3868,7 @@ export default function ComercialComponent({
 
               telefono: c.telefono || '',
 
-              score: c.score ?? c.scoringCredito ?? 100,
+              score: Number(c.score ?? c.scoringCredito ?? 0),
 
               nivelCredito: c.nivelCredito || 'SIN_CREDITO',
 
@@ -3916,7 +3916,7 @@ export default function ComercialComponent({
 
             telefono: c.telefono,
 
-            score: c.score || 100,
+            score: Number(c.score ?? c.scoringCredito ?? 0),
 
             nivelCredito: c.nivelCredito || 'SIN_CREDITO',
 

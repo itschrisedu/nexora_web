@@ -256,7 +256,7 @@ export default function NuevoClienteModal({
           telefono: telNormalizado,
           email: email.trim(),
           direccion: direccion.trim(),
-          score: 100,
+          score: 0,
           nivelCredito: "SIN_CREDITO",
           totalCompras: 0,
           comprasSinAtraso: 0,
@@ -299,7 +299,7 @@ export default function NuevoClienteModal({
           direccion: direccion.trim() || undefined,
           limiteCredito: 0,
           cupoDisponible: 0,
-          score: 100,
+          score: 0,
           nivelCredito: "SIN_CREDITO",
           activo: true,
         };

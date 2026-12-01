@@ -7,6 +7,19 @@ describe('Cálculo de Reputación y Scoring Crediticio en Frontend', () => {
     expect(rep.label).toBe('Cliente Regular');
   });
 
+  it('debe clasificar como REGULAR si el cliente es nuevo con score 0 y sin atrasos', () => {
+    const repNuevo = getClienteReputacion({
+      totalCompras: 0,
+      comprasSinAtraso: 0,
+      atrasoConsecutivo: 0,
+      score: 0,
+      nivelCredito: 'SIN_CREDITO',
+      activo: true,
+    });
+    expect(repNuevo.tipo).toBe('REGULAR');
+    expect(repNuevo.label).toBe('Cliente Nuevo / Regular');
+  });
+
   it('debe clasificar como MOROSO si el cliente está inactivo o tiene 2 o más atrasos', () => {
     const repInactivo = getClienteReputacion({ activo: false, score: 90 });
     expect(repInactivo.tipo).toBe('MOROSO');
