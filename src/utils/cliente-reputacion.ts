@@ -29,25 +29,12 @@ export function getClienteReputacion(c: {
 
   const score = Number(c.score ?? c.scoringCredito ?? 0);
   const totalCompras = Number(c.totalCompras ?? 0);
-  const comprasSinAtraso = Number(c.comprasSinAtraso ?? 0);
   const atrasos = Number(c.atrasoConsecutivo ?? 0);
   const nivel = c.nivelCredito || 'SIN_CREDITO';
   const activo = c.activo !== false;
 
-  // 0. Cliente nuevo sin historial ni atrasos (score inicial 0)
-  if (activo && totalCompras === 0 && atrasos === 0 && score === 0 && nivel === 'SIN_CREDITO') {
-    return {
-      tipo: 'REGULAR',
-      label: 'Cliente Nuevo / Regular',
-      badgeClass: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20 font-semibold shadow-2xs',
-      icon: '👤',
-      descripcion: 'Cliente nuevo en la plataforma',
-      colorTexto: 'text-blue-600 dark:text-blue-400',
-    };
-  }
-
   // 1. Moroso / Bloqueado / Alto riesgo
-  if (!activo || atrasos >= 2 || score < 40) {
+  if (!activo || atrasos >= 2 || (score > 0 && score < 40)) {
     return {
       tipo: 'MOROSO',
       label: 'Moroso / Alto Riesgo',
@@ -59,7 +46,7 @@ export function getClienteReputacion(c: {
   }
 
   // 2. Con atrasos / Riesgo moderado
-  if (atrasos === 1 || score < 65) {
+  if (atrasos === 1 || (score > 0 && score < 65)) {
     return {
       tipo: 'RIESGO',
       label: 'Riesgo / Con Atrasos',
@@ -70,37 +57,46 @@ export function getClienteReputacion(c: {
     };
   }
 
-  // 3. Cliente VIP / Excelente
-  if (totalCompras >= 5 && (comprasSinAtraso >= 3 || nivel === 'NIVEL_3' || nivel === 'NIVEL_4' || score >= 85)) {
+  // 3. Cliente VIP / Excelente (acorde a Nivel 3/4 o Score >= 90 con crédito activo)
+  if (nivel === 'NIVEL_3' || nivel === 'NIVEL_4' || (nivel !== 'SIN_CREDITO' && score >= 90)) {
     return {
       tipo: 'VIP',
       label: 'Cliente VIP / Excelente',
       badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 font-extrabold shadow-2xs',
       icon: '⭐',
-      descripcion: `${totalCompras} compras realizadas • Pagos puntuales garantizados`,
+      descripcion:
+        totalCompras > 0
+          ? `${totalCompras} compras realizadas • Crédito preferencial`
+          : 'Crédito preferencial habilitado',
       colorTexto: 'text-emerald-600 dark:text-emerald-400',
     };
   }
 
-  // 4. Buen Cliente / Confiable
-  if (totalCompras >= 2 || comprasSinAtraso >= 2 || nivel === 'NIVEL_2' || score >= 75) {
+  // 4. Buen Cliente / Confiable (acorde a Nivel 1/2 o Score >= 77.5 con crédito activo)
+  if (nivel === 'NIVEL_1' || nivel === 'NIVEL_2' || (nivel !== 'SIN_CREDITO' && score >= 77.5)) {
     return {
       tipo: 'CONFIABLE',
       label: 'Buen Cliente / Confiable',
       badgeClass: 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30 font-bold shadow-2xs',
       icon: '🟢',
-      descripcion: `${totalCompras > 0 ? `${totalCompras} compras • ` : ''}Historial positivo y cumplido`,
+      descripcion:
+        totalCompras > 0
+          ? `${totalCompras} compras • Historial positivo y cumplido`
+          : 'Línea de crédito inicial habilitada',
       colorTexto: 'text-teal-600 dark:text-teal-400',
     };
   }
 
-  // 5. Cliente Nuevo / Regular
+  // 5. Cliente Nuevo / Regular (SIN_CREDITO sin atrasos: nuevo o acumulando compras hacia Nivel 1)
   return {
     tipo: 'REGULAR',
-    label: 'Cliente Nuevo / Regular',
+    label: totalCompras > 0 ? 'Cliente Regular' : 'Cliente Nuevo / Regular',
     badgeClass: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20 font-semibold shadow-2xs',
     icon: '👤',
-    descripcion: totalCompras > 0 ? `${totalCompras} compra registrada` : 'Cliente nuevo en la plataforma',
+    descripcion:
+      totalCompras > 0
+        ? `${totalCompras} ${totalCompras === 1 ? 'compra al día' : 'compras al día'} (acumulando para Nivel 1)`
+        : 'Cliente nuevo en la plataforma',
     colorTexto: 'text-blue-600 dark:text-blue-400',
   };
 }
