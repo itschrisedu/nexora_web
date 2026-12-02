@@ -1782,6 +1782,8 @@ export default function ComercialComponent({
 
   const [loadingInterSucursal, setLoadingInterSucursal] = useState(false);
 
+  const [showInterSucursalAccordion, setShowInterSucursalAccordion] = useState(false);
+
 
 
   const handleAplicarCupon = async () => {
@@ -1861,6 +1863,8 @@ export default function ComercialComponent({
 
 
   useEffect(() => {
+
+    setShowInterSucursalAccordion(false);
 
     const checkInterSucursalStock = async () => {
 
@@ -10315,82 +10319,6 @@ export default function ComercialComponent({
 
 
 
-                  {/* Alerta de Stock Inter-Sucursal si existe */}
-
-                  {productoSeleccionadoObj && stockInterSucursalResult.length > 0 && (
-
-                    <div className="sm:col-span-2">
-
-                      <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2.5">
-
-                        <div className="flex items-center justify-between">
-
-                          <span className="text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
-
-                            <span>🌐 Disponibilidad Inter-Sucursal (Otras Sucursales)</span>
-
-                          </span>
-
-                          <span className="text-[10px] bg-amber-500/20 text-amber-900 dark:text-amber-200 px-2.5 py-0.5 rounded-full font-bold">
-
-                            {stockInterSucursalResult.length} sucursal(es) con stock
-
-                          </span>
-
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-2">
-
-                          {stockInterSucursalResult.map((res: any) => (
-
-                            <div key={res.sucursalId} className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl gap-2 text-xs">
-
-                              <div>
-
-                                <span className="font-extrabold text-[var(--foreground)] block">{res.sucursalNombre}</span>
-
-                                <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-[var(--muted-foreground)]">
-
-                                  <span>Color: <strong className="text-[var(--foreground)]">{res.color}</strong></span>
-
-                                  <span>⬢ Total: <strong className="text-emerald-700 dark:text-emerald-300">{res.stockTotal} pares</strong></span>
-
-                                  <span>({res.tallasDisponibles.map((t: any) => `#${t.talla}: ${t.cantidad}p`).join(', ')})</span>
-
-                                </div>
-
-                              </div>
-
-                              <button
-
-                                type="button"
-
-                                onClick={() => handleAgregarInterSucursal(res)}
-
-                                className="px-3 py-1.5 bg-[#0F172A] hover:bg-black text-white text-xs font-bold rounded-lg transition-colors shrink-0 shadow-xs flex items-center justify-center gap-1 cursor-pointer"
-
-                              >
-
-                                <Package size={13} />
-
-                                <span>Despachar de {res.sucursalNombre}</span>
-
-                              </button>
-
-                            </div>
-
-                          ))}
-
-                        </div>
-
-                      </div>
-
-                    </div>
-
-                  )}
-
-
-
                   {/* Componente Estándar ModelTallaCurvaCard para Configurar y Agregar Modelo al Pedido */}
 
                   <div className="sm:col-span-2">
@@ -13130,7 +13058,59 @@ export default function ComercialComponent({
 
               </div>
 
+              {/* DISPONIBILIDAD INTER-SUCURSAL (Acordeón cerrado por defecto) */}
+              {productoSeleccionadoObj && stockInterSucursalResult.length > 0 && (
+                <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowInterSucursalAccordion((prev) => !prev)}
+                    aria-expanded={showInterSucursalAccordion}
+                    className="w-full p-3.5 flex items-center justify-between gap-2 text-left hover:bg-amber-500/15 transition-colors cursor-pointer"
+                  >
+                    <span className="text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
+                      <span>🌐 Disponibilidad Inter-Sucursal (Otras Sucursales)</span>
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] bg-amber-500/20 text-amber-900 dark:text-amber-200 px-2.5 py-0.5 rounded-full font-bold">
+                        {stockInterSucursalResult.length} sucursal(es) con stock
+                      </span>
+                      {showInterSucursalAccordion ? (
+                        <ChevronUp size={16} className="text-amber-900 dark:text-amber-300" />
+                      ) : (
+                        <ChevronDown size={16} className="text-amber-900 dark:text-amber-300" />
+                      )}
+                    </div>
+                  </button>
 
+                  {showInterSucursalAccordion && (
+                    <div className="px-3.5 pb-3.5 pt-1 border-t border-amber-500/20 grid grid-cols-1 gap-2">
+                      {stockInterSucursalResult.map((res: any, idx: number) => (
+                        <div
+                          key={`${res.sucursalId}-${res.color || idx}`}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl gap-2 text-xs"
+                        >
+                          <div>
+                            <span className="font-extrabold text-[var(--foreground)] block">{res.sucursalNombre}</span>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-[var(--muted-foreground)]">
+                              <span>Color: <strong className="text-[var(--foreground)]">{res.color}</strong></span>
+                              <span>⬢ Total: <strong className="text-emerald-700 dark:text-emerald-300">{res.stockTotal} pares</strong></span>
+                              <span>({res.tallasDisponibles.map((t: any) => `#${t.talla}: ${t.cantidad}p`).join(', ')})</span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleAgregarInterSucursal(res)}
+                            className="px-3 py-1.5 bg-[#0F172A] hover:bg-black text-white text-xs font-bold rounded-lg transition-colors shrink-0 shadow-xs flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Package size={13} />
+                            <span>Despachar de {res.sucursalNombre}</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {errorMsg && <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-500 text-xs rounded-xl font-medium">{errorMsg}</div>}
 
