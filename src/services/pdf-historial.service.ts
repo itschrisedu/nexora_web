@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { capitalizarNombreCompleto } from '@/utils/text-formatters';
+import { capitalizarNombreCompleto, formatearNombreSerie } from '@/utils/text-formatters';
 import { abrirWhatsAppUniversal } from '@/utils/whatsapp';
 
 export interface HistorialComercialTallaItem {
@@ -499,7 +499,7 @@ export function generarHistorialPdfDoc(data: HistorialComercialPdfData): jsPDF {
         }
 
         // Píldora de Serie (Verde Esmeralda estándar: Serie: NOMBRE)
-        const serieNombre = it.serie && it.serie !== 'Estándar' && it.serie !== 'General' ? it.serie : 'ADULTO';
+        const serieNombre = it.serie && it.serie !== 'Estándar' && it.serie !== 'General' ? formatearNombreSerie(it.serie) : 'ADULTO';
         const serieText = `Serie: ${serieNombre.toUpperCase()}`;
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(6.8);
@@ -558,10 +558,13 @@ export function generarHistorialPdfDoc(data: HistorialComercialPdfData): jsPDF {
         doc.text(it.etiquetaVolumen || formatearDocenasCorto(it.totalPares), 144, y + 12.5, { align: 'center' });
 
         // Precio Unitario (Alineado derecha en x=170)
+        const precioUnitReal = Number(it.precioUnitario || 0) > 0
+          ? Number(it.precioUnitario)
+          : (Number(it.totalPares || 0) > 0 ? Number(it.subtotal || 0) / Number(it.totalPares) : 0);
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(8.5);
         doc.setTextColor(15, 23, 42);
-        doc.text(`$${Number(it.precioUnitario).toFixed(2)}`, 170, y + 7.5, { align: 'right' });
+        doc.text(`$${precioUnitReal.toFixed(2)}`, 170, y + 7.5, { align: 'right' });
 
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(6.8);
@@ -945,86 +948,41 @@ export async function generarHistorialPdfBase64(data: HistorialComercialPdfData)
 }
 
 /**
- * Genera el mensaje de WhatsApp formal y detallado
+ * Genera el mensaje de WhatsApp limpio y conciso para compartir el Historial
  */
 export async function armarMensajeWhatsAppHistorial(
   data: HistorialComercialPdfData,
   urlPublica?: string
 ): Promise<string> {
   const nombreNegocio = data.emisor.nombre || 'Administración de Cobros';
+  const cedulaLimpia = data.cliente.cedula && data.cliente.cedula.trim() !== '—' ? data.cliente.cedula.trim() : '';
+
   let msg = `Estimado/a *${capitalizarNombreCompleto(data.cliente.nombre)}*,\n\n`;
-  msg += `Le saludamos cordialmente de *${nombreNegocio}*. Adjuntamos el extracto detallado de su *Historial Comercial y Financiero*:\n\n`;
-  msg += `📋 *ESTADO DE CUENTA CORRIENTE*\n`;
-  msg += `🗓️ *Período:* Del ${data.periodo.fechaInicio} al ${data.periodo.fechaFin}\n`;
-  msg += `👤 *Cliente:* ${capitalizarNombreCompleto(data.cliente.nombre)}\n`;
-  if (data.cliente.cedula) msg += `🪪 *Cédula/RUC:* ${data.cliente.cedula}\n`;
+  msg += `Le saludamos cordialmente de *${nombreNegocio}*. Le compartimos el resumen de su *Historial Comercial y Financiero*:\n\n`;
+  msg += `📅 *Período:* Del ${data.periodo.fechaInicio} al ${data.periodo.fechaFin}\n`;
+  if (cedulaLimpia) msg += `🪪 *Cédula/RUC:* ${cedulaLimpia}\n`;
 
   msg += `\n━━━━━━━━━━━━━━━━━━━━━\n`;
-  msg += `📊 *RESUMEN DE MOVIMIENTOS:*\n`;
   if (data.resumen.saldoAnteriorPeriodo && data.resumen.saldoAnteriorPeriodo > 0) {
     msg += `💵 *Saldo Anterior al Período:* $${data.resumen.saldoAnteriorPeriodo.toFixed(2)}\n`;
   }
-  msg += `📦 *Total Mercadería Entregada:* $${data.resumen.totalEntregasMonto.toFixed(2)} (${data.resumen.totalParesEntregados} pares)\n`;
-  msg += `✅ *Total Abonos Recibidos:* -$${data.resumen.totalAbonosMonto.toFixed(2)}\n`;
+  msg += `📦 *Total Entregado:* $${data.resumen.totalEntregasMonto.toFixed(2)} (${data.resumen.totalParesEntregados} pares)\n`;
+  msg += `✅ *Total Abonado:* -$${data.resumen.totalAbonosMonto.toFixed(2)}\n`;
   if (data.resumen.totalDevolucionesMonto > 0) {
-    msg += `↩️ *Devoluciones Acreditadas:* -$${data.resumen.totalDevolucionesMonto.toFixed(2)}\n`;
+    msg += `↩️ *Devoluciones:* -$${data.resumen.totalDevolucionesMonto.toFixed(2)}\n`;
   }
 
   if (data.resumen.saldoPendienteFinal <= 0) {
-    msg += `🎉 *SALDO PENDIENTE: $0.00 (CUENTA AL DÍA)*\n`;
+    msg += `🎉 *SALDO PENDIENTE ACTUAL: $0.00 (CUENTA AL DÍA)*\n`;
   } else {
-    msg += `📌 *SALDO DEUDOR PENDIENTE: $${data.resumen.saldoPendienteFinal.toFixed(2)}*\n`;
+    msg += `📌 *SALDO PENDIENTE ACTUAL: $${data.resumen.saldoPendienteFinal.toFixed(2)}*\n`;
   }
   msg += `━━━━━━━━━━━━━━━━━━━━━\n\n`;
 
-  // Detalle de entregas
-  if (data.entregas.length > 0) {
-    msg += `📦 *DETALLE DE ENTREGAS REALIZADAS (Cronológico):*\n`;
-    const ordenadas = [...data.entregas].sort((a, b) => new Date(a.fechaEntrega || a.fecha).getTime() - new Date(b.fechaEntrega || b.fecha).getTime());
-    ordenadas.forEach((ent) => {
-      if (ent.tipo === 'DEUDA_INICIAL') {
-        const notaStr = ent.numeroNota ? ` (${ent.numeroNota})` : '';
-        const responsableStr = ent.vendedor ? ` • Registrado por: ${ent.vendedor}` : '';
-        const obsStr = ent.observacion ? `
-   📝 Obs: ${ent.observacion}` : '';
-        msg += `🔹 *${ent.fecha}* — Saldo / Deuda Inicial${notaStr}${responsableStr}${obsStr}
-   💰 Monto: $${ent.montoTotal.toFixed(2)}
-
-`;
-        return;
-      }
-      const notaStr = ent.numeroNota ? ` (Nota ${ent.numeroNota})` : '';
-      msg += `🔹 *${ent.fecha}*${notaStr}
-`;
-      ent.items.forEach((it) => {
-        const colorStr = it.color ? ` (${it.color})` : '';
-        const serieStr = it.serie && it.serie !== 'Estándar' ? ` • Serie: ${it.serie}` : '';
-        const volStr = `${it.totalPares} ${it.totalPares === 1 ? 'par' : 'pares'}`;
-        const tallasStr = it.curvaTallas ? ` [${it.curvaTallas}]` : '';
-        msg += `   ▫️ ${it.modelo}${colorStr}${serieStr}\n      ${volStr}${tallasStr} • $${it.subtotal.toFixed(2)}\n`;
-      });
-      msg += `   💰 Subtotal entrega: $${ent.montoTotal.toFixed(2)}\n\n`;
-    });
-  }
-
-  // Detalle de abonos y pagos
-  if (data.abonos.length > 0) {
-    msg += `💳 *DETALLE DE ABONOS Y COBROS RECIBIDOS:*\n`;
-    data.abonos.forEach((ab) => {
-      const cobradorStr = ab.cobradoPor ? ` • Cobrado por: ${ab.cobradoPor}` : '';
-      const refStr = ab.referencia ? ` (Ref: ${ab.referencia})` : '';
-      msg += `   ▫️ *${ab.fecha}* • $${ab.monto.toFixed(2)} [${ab.formaPago}${refStr}]${cobradorStr}\n`;
-    });
-    msg += `\n`;
-  }
-
   if (urlPublica) {
-    msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
-    msg += `📥 *Consulta y descarga aquí tu historial completo en línea:*\n👉 ${urlPublica}\n`;
-    msg += `━━━━━━━━━━━━━━━━━━━━━\n\n`;
+    msg += `📥 *Consulta y descarga aquí tu historial completo en PDF (con detalle de modelos, precios y abonos):*\n👉 ${urlPublica}\n\n`;
   }
 
-  msg += `📄 _Este extracto certifica las transacciones comerciales registradas en su cuenta corriente._\n\n`;
   msg += `¡Agradecemos su preferencia y puntualidad!\n*${nombreNegocio}*`;
 
   return msg;

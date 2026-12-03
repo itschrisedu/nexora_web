@@ -36,6 +36,7 @@ import {
   limpiarObservacionesOrden,
 } from '@/services/pdf-factura.service';
 import { descargarHistorialPdf } from '@/services/pdf-historial.service';
+import { formatearNombreSerie } from '@/utils/text-formatters';
 
 function getApiUrl(): string {
   const raw = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
@@ -556,15 +557,21 @@ function ComprobanteContent() {
           numeroNota: e.num,
           montoTotal: Number(e.tot || 0),
           totalPares: Number(e.pares || 0),
-          items: (e.items || []).map((it: any) => ({
-            modelo: it.m,
-            color: it.c,
-            serie: it.s,
-            imageUrl: it.img,
-            totalPares: it.qty,
-            precioUnitario: it.u,
-            subtotal: it.tot,
-          })),
+          items: (e.items || []).map((it: any) => {
+            const qty = Number(it.qty || 0);
+            const tot = Number(it.tot || 0);
+            const u = Number(it.u || 0) > 0 ? Number(it.u) : (qty > 0 ? tot / qty : 0);
+            return {
+              modelo: it.m,
+              color: it.c,
+              serie: it.s ? formatearNombreSerie(it.s) : '',
+              imageUrl: it.img,
+              curvaTallas: it.curva || '',
+              totalPares: qty,
+              precioUnitario: Number(u.toFixed(2)),
+              subtotal: tot,
+            };
+          }),
         })),
         abonos: (data.abonos || []).map((a: any) => ({
           fecha: a.f,
@@ -1322,29 +1329,44 @@ function ComprobanteContent() {
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {(ent.items || []).map((it: any, iIdx: number) => (
-                            <div key={iIdx} className="flex items-center gap-2.5 p-2 bg-white border border-slate-200/80 rounded-xl">
-                              <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center">
-                                {it.img ? (
-                                  <img src={it.img} alt={it.m} className="w-full h-full object-cover" />
-                                ) : (
-                                  <Package size={16} className="text-slate-400" />
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs font-bold text-slate-900 truncate">
-                                  {it.m} {it.c ? `(${it.c})` : ''}
+                          {(ent.items || []).map((it: any, iIdx: number) => {
+                            const qty = Number(it.qty || 0);
+                            const tot = Number(it.tot || 0);
+                            const precioUnit = Number(it.u || 0) > 0 ? Number(it.u) : (qty > 0 ? tot / qty : 0);
+                            return (
+                              <div key={iIdx} className="flex items-center gap-2.5 p-2 bg-white border border-slate-200/80 rounded-xl">
+                                <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center">
+                                  {it.img ? (
+                                    <img src={it.img} alt={it.m} className="w-full h-full object-cover" />
+                                  ) : (
+                                    <Package size={16} className="text-slate-400" />
+                                  )}
                                 </div>
-                                <div className="text-[10px] text-emerald-700 font-semibold truncate">
-                                  {it.s ? `Serie: ${it.s}` : 'Calzado'}
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-xs font-bold text-slate-900 truncate">
+                                    {it.m} {it.c ? `(${it.c})` : ''}
+                                  </div>
+                                  <div className="text-[10px] text-emerald-700 font-semibold truncate">
+                                    {it.s ? `Serie: ${formatearNombreSerie(it.s)}` : 'Calzado'}
+                                  </div>
+                                  {it.curva && (
+                                    <div className="text-[10px] text-slate-500 font-mono truncate mt-0.5">
+                                      {it.curva}
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <div className="text-xs font-black text-slate-800">{qty} pares</div>
+                                  {precioUnit > 0 && (
+                                    <div className="text-[10px] font-bold text-blue-700 font-mono">
+                                      ${precioUnit.toFixed(2)} / par
+                                    </div>
+                                  )}
+                                  <div className="text-[10px] font-mono text-slate-500">Total: ${tot.toFixed(2)}</div>
                                 </div>
                               </div>
-                              <div className="text-right shrink-0">
-                                <div className="text-xs font-black text-slate-800">{it.qty} pares</div>
-                                <div className="text-[10px] font-mono text-slate-500">${Number(it.tot || 0).toFixed(2)}</div>
-                              </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     ))}

@@ -6,7 +6,7 @@
 
 import { ComprobanteAbonoPdfData } from './pdf-abono.service';
 import { FacturaPdfData, OrdenCompraPdfData } from './pdf-factura.service';
-import { capitalizarNombreCompleto } from '@/utils/text-formatters';
+import { capitalizarNombreCompleto, formatearNombreSerie } from '@/utils/text-formatters';
 import { ApiService } from './api.service';
 
 /**
@@ -541,15 +541,21 @@ export async function generarUrlPublicaHistorial(data: any): Promise<string> {
       num: e.numeroNota,
       tot: Number(e.montoTotal || 0),
       pares: Number(e.totalPares || 0),
-      items: (e.items || []).slice(0, 10).map((it: any) => ({
-        m: it.modelo,
-        c: it.color || '',
-        s: it.serie || '',
-        img: it.imageUrl || null,
-        qty: it.totalPares || 1,
-        u: it.precioUnitario || 0,
-        tot: it.subtotal || 0,
-      })),
+      items: (e.items || []).slice(0, 10).map((it: any) => {
+        const pares = Number(it.totalPares || 1);
+        const sub = Number(it.subtotal || 0);
+        const unit = Number(it.precioUnitario || 0) > 0 ? Number(it.precioUnitario) : (pares > 0 ? sub / pares : 0);
+        return {
+          m: it.modelo,
+          c: it.color || '',
+          s: it.serie ? formatearNombreSerie(it.serie) : '',
+          img: it.imageUrl || null,
+          curva: it.curvaTallas || '',
+          qty: pares,
+          u: Number(unit.toFixed(2)),
+          tot: sub,
+        };
+      }),
     })),
     abonos: (data.abonos || []).slice(0, 20).map((a: any) => ({
       f: a.fecha,
