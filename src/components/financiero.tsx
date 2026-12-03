@@ -158,6 +158,8 @@ import { generarUrlPublicaAbono, generarUrlPublicaHistorial, generarUrlPublicaFa
 
 import ConfirmModal from './ui/confirm-modal';
 
+import { MobilePdfPagesViewer } from './ui/mobile-pdf-pages-viewer';
+
 import { capitalizarNombreCompleto, formatearNombreSerie, normalizarParaBusqueda } from '@/utils/text-formatters';
 
 import { descargarReporteDeudoresPdf } from '../services/pdf-deudores.service';
@@ -15928,15 +15930,69 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
                   ) : previewPdfUrl ? (
 
-                    <iframe
+                    <>
 
-                      src={previewPdfUrl}
+                      <iframe
 
-                      title="Previsualizador de Historial Comercial PDF"
+                        src={previewPdfUrl}
 
-                      className="w-full h-full rounded-2xl border-none bg-white"
+                        title="Previsualizador de Historial Comercial PDF"
 
-                    />
+                        className="hidden lg:block w-full h-full rounded-2xl border-none bg-white"
+
+                      />
+
+                      <MobilePdfPagesViewer
+
+                        pdfUrl={previewPdfUrl}
+
+                        isVisible={tabCompartirModal === 'preview'}
+
+                        title="Previsualizador de Historial Comercial PDF"
+
+                      />
+
+                      <button
+
+                        type="button"
+
+                        onClick={handleCompartirHistorial}
+
+                        disabled={compartiendoHistorial || !compartirTelefonoDestino}
+
+                        title={
+
+                          compartiendoHistorial
+
+                            ? 'Enviando...'
+
+                            : !compartirTelefonoDestino
+
+                              ? 'Ingresa un teléfono en Opciones para compartir por WhatsApp'
+
+                              : 'Compartir por WhatsApp'
+
+                        }
+
+                        aria-label="Compartir por WhatsApp"
+
+                        className="lg:hidden absolute bottom-3 right-3 z-20 w-12 h-12 rounded-full bg-[#25D366] hover:bg-[#20ba59] active:scale-95 text-white shadow-lg shadow-emerald-950/25 flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+
+                      >
+
+                        {compartiendoHistorial ? (
+
+                          <Loader2 size={20} className="animate-spin" />
+
+                        ) : (
+
+                          <Share2 size={20} />
+
+                        )}
+
+                      </button>
+
+                    </>
 
                   ) : (
 
