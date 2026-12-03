@@ -1730,7 +1730,7 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
 
 
-  const loadCobros = async (isSilent = false) => {
+  const loadCobros = async (isSilent = false, skipCatalogo = false) => {
 
     if (!isSilent && cobros.length === 0) {
 
@@ -1748,7 +1748,7 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
           ApiService.get('/clientes'),
 
-          ApiService.get('/catalogo/productos'),
+          skipCatalogo ? Promise.resolve(null) : ApiService.get('/catalogo/productos'),
 
         ]);
 
@@ -1760,41 +1760,45 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
 
 
-        const flat: any[] = [];
+        if (dataCatalogo) {
 
-        const modelosCatalogo = Array.isArray(dataCatalogo) ? dataCatalogo : (dataCatalogo?.modelos || []);
+          const flat: any[] = [];
 
-        modelosCatalogo.forEach((modelo: any) => {
+          const modelosCatalogo = Array.isArray(dataCatalogo) ? dataCatalogo : (dataCatalogo?.modelos || []);
 
-          (modelo.variantes || []).forEach((v: any) => {
+          modelosCatalogo.forEach((modelo: any) => {
 
-            flat.push({
+            (modelo.variantes || []).forEach((v: any) => {
 
-              id: v.id,
+              flat.push({
 
-              code: v.code,
+                id: v.id,
 
-              color: v.color,
+                code: v.code,
 
-              imageUrl: v.imageUrl,
+                color: v.color,
 
-              costPrice: Number(v.costPrice || 0),
+                imageUrl: v.imageUrl,
 
-              salePrice: Number(v.salePrice || 0),
+                costPrice: Number(v.costPrice || 0),
 
-              modelName: modelo.name,
+                salePrice: Number(v.salePrice || 0),
 
-              serieNombre: v.serieNombre,
+                modelName: modelo.name,
 
-              tallas: v.tallas || [],
+                serieNombre: v.serieNombre,
+
+                tallas: v.tallas || [],
+
+              });
 
             });
 
           });
 
-        });
+          setCatalogoProductos(flat);
 
-        setCatalogoProductos(flat);
+        }
 
       }
 
@@ -2777,8 +2781,23 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
 
 
-    const dataAbono = armarDatosComprobanteAbono(cartera, abonoInfo);
-    const movFecha = await obtenerMovimientosDeFechaCliente(cartera, abonoInfo.fechaIso);
+    let carteraFresca = cartera;
+    if (online && abonoInfo.nuevoSaldo === undefined) {
+      try {
+        const resHistFresco = await ApiService.get(`/financiero/cliente/${cartera.clientId}/historial`);
+        if (resHistFresco?.resumen?.saldoPendienteTotal !== undefined) {
+          carteraFresca = {
+            ...cartera,
+            saldoTotalPendiente: Number(resHistFresco.resumen.saldoPendienteTotal),
+          };
+        }
+      } catch {
+        // Si falla la consulta puntual, conserva el saldo disponible en memoria
+      }
+    }
+
+    const dataAbono = armarDatosComprobanteAbono(carteraFresca, abonoInfo);
+    const movFecha = await obtenerMovimientosDeFechaCliente(carteraFresca, abonoInfo.fechaIso);
     if (movFecha.entregasHoy.length > 0) {
       dataAbono.movimiento.entregasHoy = movFecha.entregasHoy;
     }
@@ -2899,17 +2918,28 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
     const hoyLegible = new Date().toLocaleDateString('es-EC', { year: 'numeric', month: 'long', day: 'numeric' });
     const negocioNombre = businessConfig?.nombre || 'Administración de Cobros';
 
-    // 1. Obtener el historial comercial real del cliente para tomar la ÚLTIMA FECHA con movimientos
+    // 1. Obtener siempre el historial y saldo frescos del servidor para evitar saldos en caché tras un abono reciente
     let movimientosHistorial: any[] = [];
+    let saldoServidorFresco: number | null = null;
+    let cobrosFrescosCliente: any[] | null = null;
     try {
-      if (historialCliente && historialCliente.cliente?.id === cartera.clientId) {
-        movimientosHistorial = historialCliente.movimientos || [];
-      } else {
+      if (online) {
         const resHist = await ApiService.get(`/financiero/cliente/${cartera.clientId}/historial`);
         movimientosHistorial = resHist?.movimientos || [];
+        if (resHist?.resumen?.saldoPendienteTotal !== undefined) {
+          saldoServidorFresco = Number(resHist.resumen.saldoPendienteTotal);
+        }
+        if (Array.isArray(resHist?.cobros)) {
+          cobrosFrescosCliente = resHist.cobros;
+        }
+      } else if (historialCliente && historialCliente.cliente?.id === cartera.clientId) {
+        movimientosHistorial = historialCliente.movimientos || [];
       }
     } catch {
-      movimientosHistorial = [];
+      movimientosHistorial =
+        historialCliente && historialCliente.cliente?.id === cartera.clientId
+          ? (historialCliente.movimientos || [])
+          : [];
     }
 
     const movimientosOrdenados = [...movimientosHistorial]
@@ -3015,9 +3045,11 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
       }
     }
 
-    // 3. Saldo actual deudor real y cálculo matemático de saldo anterior
-    let saldoActual = Number(cartera.saldoTotalPendiente || 0);
-    if (abonoInfoParam) {
+    // 3. Saldo actual deudor real (priorizando el saldo fresco del servidor) y cálculo matemático de saldo anterior
+    let saldoActual = saldoServidorFresco !== null
+      ? saldoServidorFresco
+      : Number(cartera.saldoTotalPendiente || 0);
+    if (abonoInfoParam && saldoServidorFresco === null) {
       saldoActual = Math.max(0, saldoActual - abonoInfoParam.monto);
     }
 
@@ -3055,7 +3087,12 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
     // Generar enlace oficial del comprobante PDF con la fecha del último movimiento del historial
     try {
-      const dataAbonoParaLink = armarDatosComprobanteAbono(cartera, {
+      const carteraParaLink = {
+        ...cartera,
+        saldoTotalPendiente: saldoActual,
+        ...(cobrosFrescosCliente ? { cobros: cobrosFrescosCliente } : {}),
+      };
+      const dataAbonoParaLink = armarDatosComprobanteAbono(carteraParaLink, {
         monto: montoAbono,
         metodo: metodoAbonoRef,
         fecha: fechaRefLegible,
@@ -3217,6 +3254,53 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
       });
 
+      // Actualización optimista inmediata en memoria para reflejar el nuevo saldo al instante en pantalla
+      const afectadosMap = new Map<string, any>(
+        (Array.isArray(resAbono?.cobrosAfectados) ? resAbono.cobrosAfectados : []).map((item: any) => [item.cobroId, item]),
+      );
+      if (afectadosMap.size > 0) {
+        const fechaAbonoIso = resAbono?.fecha || new Date().toISOString();
+        const tagRecibo = resAbono?.reciboRef ? `[${resAbono.reciboRef}] ` : '';
+        const notasTexto = `${tagRecibo}${notasAbono.trim() || 'Abono registrado'}`.trim();
+        setCobros((prev) =>
+          prev.map((c) => {
+            const af = afectadosMap.get(c.id);
+            if (!af) return c;
+            const nuevoSaldoNota = Number(af.nuevoSaldoNota ?? Math.max(0, Number(c.saldoPendiente) - Number(af.montoAplicado || 0)));
+            const nuevoAbonoLocal: Abono = {
+              id: `opt-${Date.now()}-${c.id.slice(0, 6)}`,
+              monto: Number(af.montoAplicado || 0),
+              metodo: metodoAbono,
+              notas: notasTexto,
+              createdAt: fechaAbonoIso,
+            };
+            return {
+              ...c,
+              saldoPendiente: nuevoSaldoNota,
+              estado: nuevoSaldoNota <= 0 ? 'SALDADO' : 'PARCIALMENTE_PAGADO',
+              tipo: af.reclasificadoAContado ? 'CONTADO' : c.tipo,
+              abonos: [...(c.abonos || []), nuevoAbonoLocal],
+            };
+          }),
+        );
+      }
+      if (resAbono?.nuevoSaldo !== undefined || resAbono?.saldoAFavor !== undefined) {
+        setClientesRaw((prev) =>
+          prev.map((cl: any) =>
+            cl.id === carteraSeleccionada.clientId
+              ? {
+                  ...cl,
+                  ...(resAbono.nuevoSaldo !== undefined ? { creditoUtilizado: Number(resAbono.nuevoSaldo) } : {}),
+                  ...(resAbono.saldoAFavor !== undefined ? { saldoAFavor: Number(resAbono.saldoAFavor) } : {}),
+                }
+              : cl,
+          ),
+        );
+      }
+      if (historialCliente?.cliente?.id === carteraSeleccionada.clientId) {
+        setHistorialCliente(null);
+      }
+
 
 
       const nuevoSaldoStr = resAbono?.nuevoSaldo !== undefined ? `$${Number(resAbono.nuevoSaldo).toFixed(2)}` : 'actualizado';
@@ -3237,7 +3321,7 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
       const numNotaRef = resAbono?.reciboRef
 
-        ? `Recibo #${resAbono.reciboRef}`
+        ? resAbono.reciboRef
 
         : (cobroSeleccionado?.saleNote?.numero
 
@@ -3349,7 +3433,7 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
       setCobroSeleccionadoId(null);
 
-      await loadCobros(true);
+      void loadCobros(true, true);
 
     } catch (err: any) {
 
