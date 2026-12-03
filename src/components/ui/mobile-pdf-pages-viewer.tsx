@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, FileText, Loader2 } from 'lucide-react';
+import { useEffect, useRef, useState, type TouchEvent } from 'react';
+import { ExternalLink, FileText, Loader2, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 interface RenderedPdfPage {
@@ -30,6 +30,7 @@ export function MobilePdfPagesViewer({
 }: MobilePdfPagesViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const renderedBlobUrlsRef = useRef<string[]>([]);
+  const pinchRef = useRef<{ initialDistance: number; initialZoom: number } | null>(null);
 
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -37,6 +38,34 @@ export function MobilePdfPagesViewer({
   const [totalPages, setTotalPages] = useState(0);
   const [rendering, setRendering] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(100);
+
+  const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 2) return;
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const distance = Math.hypot(dx, dy);
+    if (distance > 0) {
+      pinchRef.current = { initialDistance: distance, initialZoom: zoom };
+    }
+  };
+
+  const handleTouchMove = (e: TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 2 || !pinchRef.current) return;
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const currentDistance = Math.hypot(dx, dy);
+    if (currentDistance <= 0) return;
+    const ratio = currentDistance / pinchRef.current.initialDistance;
+    const nextZoom = Math.round(Math.min(250, Math.max(75, pinchRef.current.initialZoom * ratio)));
+    setZoom(nextZoom);
+  };
+
+  const handleTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length < 2) {
+      pinchRef.current = null;
+    }
+  };
 
   const revokeRenderedUrls = () => {
     renderedBlobUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -111,7 +140,7 @@ export function MobilePdfPagesViewer({
         }
 
         setTotalPages(doc.numPages);
-        const dpr = Math.min(window.devicePixelRatio || 2, 2.5);
+        const renderFactor = Math.min(Math.max(window.devicePixelRatio || 2, 2.5), 3);
         const targetCssWidth = Math.max(containerWidth - 20, 260);
 
         for (let pageNum = 1; pageNum <= doc.numPages; pageNum += 1) {
@@ -119,7 +148,7 @@ export function MobilePdfPagesViewer({
 
           const page = await doc.getPage(pageNum);
           const baseViewport = page.getViewport({ scale: 1 });
-          const scale = (targetCssWidth / baseViewport.width) * dpr;
+          const scale = (targetCssWidth / baseViewport.width) * renderFactor;
           const viewport = page.getViewport({ scale });
 
           const canvas = document.createElement('canvas');
@@ -196,67 +225,119 @@ export function MobilePdfPagesViewer({
     <div
       ref={containerRef}
       aria-label={title}
-      className="lg:hidden w-full h-full overflow-y-auto overscroll-contain px-2.5 pt-2.5 pb-20 space-y-3"
+      className="lg:hidden w-full h-full flex flex-col overflow-hidden"
     >
-      {rendering && pages.length === 0 && (
-        <div className="min-h-[260px] flex flex-col items-center justify-center gap-2 text-center py-8">
-          <Loader2 size={28} className="animate-spin text-emerald-600" />
-          <p className="text-xs font-bold text-[var(--foreground)]">Cargando páginas del PDF...</p>
-          <p className="text-[11px] text-[var(--muted-foreground)]">
-            Preparando previsualización completa para móvil
-          </p>
-        </div>
-      )}
-
-      {errorMsg && pages.length === 0 && (
-        <div className="min-h-[240px] flex flex-col items-center justify-center gap-3 text-center px-4 py-8">
-          <FileText size={34} className="text-[var(--muted-foreground)] opacity-40" />
-          <p className="text-xs font-bold text-[var(--foreground)]">{errorMsg}</p>
-          <a
-            href={pdfUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-sm"
-          >
-            <ExternalLink size={14} />
-            Abrir documento PDF
-          </a>
-        </div>
-      )}
-
       {pages.length > 0 && (
-        <div className="flex items-center justify-between px-1">
-          <span className="text-[11px] font-bold text-[var(--muted-foreground)]">
-            Documento completo ({totalPages || pages.length}{' '}
-            {(totalPages || pages.length) === 1 ? 'página' : 'páginas'})
-          </span>
-          {rendering && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
-              <Loader2 size={12} className="animate-spin" />
-              Cargando...
+        <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 bg-slate-200/80 dark:bg-slate-900/80 border-b border-[var(--border)]">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[11px] font-bold text-[var(--muted-foreground)] truncate">
+              {totalPages || pages.length}{' '}
+              {(totalPages || pages.length) === 1 ? 'página' : 'páginas'}
             </span>
-          )}
+            {rendering && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 shrink-0">
+                <Loader2 size={12} className="animate-spin" />
+                Cargando...
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 bg-[var(--card)] border border-[var(--border)] rounded-xl px-1.5 py-0.5 shadow-2xs shrink-0">
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(75, z - 25))}
+              disabled={zoom <= 75}
+              className="p-1 rounded-lg hover:bg-[var(--muted)] text-[var(--muted-foreground)] transition-colors cursor-pointer disabled:opacity-35"
+              title="Alejar zoom"
+              aria-label="Alejar zoom"
+            >
+              <ZoomOut size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom(100)}
+              className="min-w-[40px] text-center text-[10px] font-extrabold text-[var(--foreground)] cursor-pointer hover:text-emerald-600 transition-colors"
+              title="Restablecer zoom al 100%"
+            >
+              {zoom}%
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(250, z + 25))}
+              disabled={zoom >= 250}
+              className="p-1 rounded-lg hover:bg-[var(--muted)] text-[var(--muted-foreground)] transition-colors cursor-pointer disabled:opacity-35"
+              title="Acercar zoom"
+              aria-label="Acercar zoom"
+            >
+              <ZoomIn size={14} />
+            </button>
+          </div>
         </div>
       )}
 
-      {pages.map((page) => (
-        <div
-          key={page.pageNumber}
-          className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden"
-        >
-          <div className="px-3 py-1 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between">
-            <span className="text-[10px] font-bold text-slate-500">
-              Página {page.pageNumber} de {totalPages || pages.length}
-            </span>
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        className="flex-1 w-full overflow-auto overscroll-contain touch-pan-x touch-pan-y px-2.5 pt-2.5 pb-20"
+      >
+        {rendering && pages.length === 0 && (
+          <div className="min-h-[260px] flex flex-col items-center justify-center gap-2 text-center py-8">
+            <Loader2 size={28} className="animate-spin text-emerald-600" />
+            <p className="text-xs font-bold text-[var(--foreground)]">Cargando páginas del PDF...</p>
+            <p className="text-[11px] text-[var(--muted-foreground)]">
+              Preparando previsualización completa para móvil
+            </p>
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={page.src}
-            alt={`${title} - Página ${page.pageNumber}`}
-            className="w-full h-auto block select-none"
-          />
-        </div>
-      ))}
+        )}
+
+        {errorMsg && pages.length === 0 && (
+          <div className="min-h-[240px] flex flex-col items-center justify-center gap-3 text-center px-4 py-8">
+            <FileText size={34} className="text-[var(--muted-foreground)] opacity-40" />
+            <p className="text-xs font-bold text-[var(--foreground)]">{errorMsg}</p>
+            <a
+              href={pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-sm"
+            >
+              <ExternalLink size={14} />
+              Abrir documento PDF
+            </a>
+          </div>
+        )}
+
+        {pages.length > 0 && (
+          <div
+            className="space-y-3"
+            style={{
+              width: `${zoom}%`,
+              marginLeft: zoom < 100 ? 'auto' : undefined,
+              marginRight: zoom < 100 ? 'auto' : undefined,
+            }}
+          >
+            {pages.map((page) => (
+              <div
+                key={page.pageNumber}
+                className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden"
+              >
+                <div className="px-3 py-1 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-slate-500">
+                    Página {page.pageNumber} de {totalPages || pages.length}
+                  </span>
+                </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={page.src}
+                  alt={`${title} - Página ${page.pageNumber}`}
+                  className="w-full h-auto block select-none"
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

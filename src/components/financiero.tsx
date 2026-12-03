@@ -15780,7 +15780,7 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
                 {/* Acciones principales en el panel izquierdo */}
 
-                <div className="pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-end gap-2 shrink-0">
 
                   <button
 
