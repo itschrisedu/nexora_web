@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type TouchEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type TouchEvent } from 'react';
 import { ExternalLink, FileText, Loader2, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
@@ -29,8 +29,17 @@ export function MobilePdfPagesViewer({
   title = 'Previsualización PDF',
 }: MobilePdfPagesViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const renderedBlobUrlsRef = useRef<string[]>([]);
   const pinchRef = useRef<{ initialDistance: number; initialZoom: number } | null>(null);
+  const zoomRef = useRef(100);
+  const pendingZoomAnchorRef = useRef<{
+    ratioX: number;
+    ratioY: number;
+    focalViewportX: number;
+    focalViewportY: number;
+  } | null>(null);
 
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -40,13 +49,74 @@ export function MobilePdfPagesViewer({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [zoom, setZoom] = useState(100);
 
+  const applyAnchoredZoom = (
+    targetZoom: number,
+    focalClientX?: number,
+    focalClientY?: number,
+  ) => {
+    const clampedZoom = Math.round(Math.min(250, Math.max(75, targetZoom)));
+    if (clampedZoom === zoomRef.current) return;
+
+    const scrollEl = scrollContainerRef.current;
+    const contentEl = contentRef.current;
+
+    if (scrollEl && contentEl) {
+      const scrollRect = scrollEl.getBoundingClientRect();
+      const contentRect = contentEl.getBoundingClientRect();
+
+      const resolvedFocalX =
+        focalClientX !== undefined
+          ? focalClientX - scrollRect.left
+          : scrollEl.clientWidth / 2;
+      const resolvedFocalY =
+        focalClientY !== undefined
+          ? focalClientY - scrollRect.top
+          : scrollEl.clientHeight / 2;
+
+      const offsetInContentX = scrollRect.left + resolvedFocalX - contentRect.left;
+      const offsetInContentY = scrollRect.top + resolvedFocalY - contentRect.top;
+
+      pendingZoomAnchorRef.current = {
+        ratioX: contentRect.width > 0 ? offsetInContentX / contentRect.width : 0.5,
+        ratioY: contentRect.height > 0 ? offsetInContentY / contentRect.height : 0,
+        focalViewportX: resolvedFocalX,
+        focalViewportY: resolvedFocalY,
+      };
+    }
+
+    zoomRef.current = clampedZoom;
+    setZoom(clampedZoom);
+  };
+
+  useLayoutEffect(() => {
+    const anchor = pendingZoomAnchorRef.current;
+    if (!anchor) return;
+    pendingZoomAnchorRef.current = null;
+
+    const scrollEl = scrollContainerRef.current;
+    const contentEl = contentRef.current;
+    if (!scrollEl || !contentEl) return;
+
+    const scrollRect = scrollEl.getBoundingClientRect();
+    const contentRect = contentEl.getBoundingClientRect();
+
+    const currentFocalClientX = contentRect.left + anchor.ratioX * contentRect.width;
+    const currentFocalClientY = contentRect.top + anchor.ratioY * contentRect.height;
+
+    const targetFocalClientX = scrollRect.left + anchor.focalViewportX;
+    const targetFocalClientY = scrollRect.top + anchor.focalViewportY;
+
+    scrollEl.scrollLeft += currentFocalClientX - targetFocalClientX;
+    scrollEl.scrollTop += currentFocalClientY - targetFocalClientY;
+  }, [zoom]);
+
   const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
     if (e.touches.length !== 2) return;
     const dx = e.touches[0].clientX - e.touches[1].clientX;
     const dy = e.touches[0].clientY - e.touches[1].clientY;
     const distance = Math.hypot(dx, dy);
     if (distance > 0) {
-      pinchRef.current = { initialDistance: distance, initialZoom: zoom };
+      pinchRef.current = { initialDistance: distance, initialZoom: zoomRef.current };
     }
   };
 
@@ -57,8 +127,9 @@ export function MobilePdfPagesViewer({
     const currentDistance = Math.hypot(dx, dy);
     if (currentDistance <= 0) return;
     const ratio = currentDistance / pinchRef.current.initialDistance;
-    const nextZoom = Math.round(Math.min(250, Math.max(75, pinchRef.current.initialZoom * ratio)));
-    setZoom(nextZoom);
+    const midClientX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    const midClientY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    applyAnchoredZoom(pinchRef.current.initialZoom * ratio, midClientX, midClientY);
   };
 
   const handleTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
@@ -245,7 +316,7 @@ export function MobilePdfPagesViewer({
           <div className="flex items-center gap-1 bg-[var(--card)] border border-[var(--border)] rounded-xl px-1.5 py-0.5 shadow-2xs shrink-0">
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(75, z - 25))}
+              onClick={() => applyAnchoredZoom(zoomRef.current - 25)}
               disabled={zoom <= 75}
               className="p-1 rounded-lg hover:bg-[var(--muted)] text-[var(--muted-foreground)] transition-colors cursor-pointer disabled:opacity-35"
               title="Alejar zoom"
@@ -255,7 +326,7 @@ export function MobilePdfPagesViewer({
             </button>
             <button
               type="button"
-              onClick={() => setZoom(100)}
+              onClick={() => applyAnchoredZoom(100)}
               className="min-w-[40px] text-center text-[10px] font-extrabold text-[var(--foreground)] cursor-pointer hover:text-emerald-600 transition-colors"
               title="Restablecer zoom al 100%"
             >
@@ -263,7 +334,7 @@ export function MobilePdfPagesViewer({
             </button>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.min(250, z + 25))}
+              onClick={() => applyAnchoredZoom(zoomRef.current + 25)}
               disabled={zoom >= 250}
               className="p-1 rounded-lg hover:bg-[var(--muted)] text-[var(--muted-foreground)] transition-colors cursor-pointer disabled:opacity-35"
               title="Acercar zoom"
@@ -276,6 +347,7 @@ export function MobilePdfPagesViewer({
       )}
 
       <div
+        ref={scrollContainerRef}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -310,6 +382,7 @@ export function MobilePdfPagesViewer({
 
         {pages.length > 0 && (
           <div
+            ref={contentRef}
             className="space-y-3"
             style={{
               width: `${zoom}%`,
