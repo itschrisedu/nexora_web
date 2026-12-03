@@ -122,6 +122,9 @@ export default function InventarioComponent({ online, userRole, activeSucursalId
   // Estado de acordeones expandidos por modelo y color activo seleccionado
   const [expandedModels, setExpandedModels] = useState<Record<string, boolean>>({});
   const [selectedColorForModel, setSelectedColorForModel] = useState<Record<string, string>>({});
+  const lastActiveVariantIdRef = useRef<string | null>(null);
+  const lastActiveModelKeyRef = useRef<string | null>(null);
+  const savedScrollTopRef = useRef<number | null>(null);
 
   // Modal movimiento (Entrada / Salida)
   const [showMovModal, setShowMovModal] = useState(false);
@@ -199,10 +202,25 @@ export default function InventarioComponent({ online, userRole, activeSucursalId
   const isBodeguero = userRole === "ROL_BODEGUERO";
   const canMove = isAdmin || isBodeguero;
 
-  useEffect(() => { loadProducts(); }, [online, activeSucursalId]);
+  useEffect(() => { loadProducts(false); }, [online, activeSucursalId]);
 
-  const loadProducts = async () => {
-    setLoading(true);
+  const captureFocusAnchor = (prod: Producto) => {
+    const baseCode = prod.modelo || (prod.codigo ? prod.codigo.split('-')[0] : '') || prod.nombre || 'MOD';
+    const modelKey = `${baseCode}___${prod.nombre || ''}___${prod.marca || ''}___${prod.tenantId || ''}`;
+    lastActiveVariantIdRef.current = prod.id;
+    lastActiveModelKeyRef.current = modelKey;
+    setExpandedModels(prev => ({ ...prev, [modelKey]: true }));
+    setSelectedColorForModel(prev => ({ ...prev, [modelKey]: prod.color || 'Único' }));
+    if (typeof document !== 'undefined') {
+      const mainEl = document.getElementById('nexora-main-content');
+      savedScrollTopRef.current = mainEl ? mainEl.scrollTop : null;
+    }
+  };
+
+  const loadProducts = async (isSilent = false) => {
+    if (!isSilent) {
+      setLoading(true);
+    }
     try {
       if (online) {
         const data = await ApiService.get("/inventario/productos");
@@ -219,7 +237,57 @@ export default function InventarioComponent({ online, userRole, activeSucursalId
       const local = await db.productos.toArray();
       setProducts(local as any);
     } finally {
-      setLoading(false);
+      if (!isSilent) {
+        setLoading(false);
+      }
+
+      const targetVariantId = lastActiveVariantIdRef.current;
+      const targetModelKey = lastActiveModelKeyRef.current;
+      const prevScrollTop = savedScrollTopRef.current;
+
+      if (targetVariantId || targetModelKey || prevScrollTop !== null) {
+        const restoreFocus = (attempt = 0) => {
+          const mainEl = document.getElementById('nexora-main-content');
+          if (mainEl && prevScrollTop !== null && attempt === 0) {
+            mainEl.scrollTop = prevScrollTop;
+            savedScrollTopRef.current = null;
+          }
+
+          let el: HTMLElement | null = targetVariantId
+            ? document.getElementById(`variante-card-${targetVariantId}`)
+            : null;
+          if (!el && targetModelKey) {
+            el = document.querySelector(`[data-model-key="${CSS.escape(targetModelKey)}"]`);
+          }
+
+          if (el) {
+            const containerRect = mainEl?.getBoundingClientRect();
+            const elRect = el.getBoundingClientRect();
+            const alreadyVisible = containerRect
+              ? elRect.top >= containerRect.top + 8 && elRect.bottom <= containerRect.bottom - 8
+              : false;
+
+            if (!alreadyVisible) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+
+            el.classList.add('ring-2', 'ring-emerald-500', 'ring-offset-2', 'transition-all');
+            setTimeout(() => {
+              el?.classList.remove('ring-2', 'ring-emerald-500', 'ring-offset-2');
+            }, 1800);
+
+            lastActiveVariantIdRef.current = null;
+            lastActiveModelKeyRef.current = null;
+          } else if (attempt < 8) {
+            setTimeout(() => restoreFocus(attempt + 1), 80);
+          } else {
+            lastActiveVariantIdRef.current = null;
+            lastActiveModelKeyRef.current = null;
+          }
+        };
+
+        setTimeout(() => restoreFocus(), 60);
+      }
     }
   };
 
@@ -335,9 +403,10 @@ export default function InventarioComponent({ online, userRole, activeSucursalId
         setSuccess(`Salida de stock (${totalPares} pares) registrada correctamente.`);
       }
 
+      captureFocusAnchor(movProd);
       setShowMovModal(false);
       setMovProd(null);
-      loadProducts();
+      loadProducts(true);
       setTimeout(() => setSuccess(""), 4000);
     } catch (err: any) {
       setMovError(err.message || "Error al registrar movimiento.");
@@ -437,9 +506,10 @@ export default function InventarioComponent({ online, userRole, activeSucursalId
       });
       const totalDespachado = items.reduce((acc, i) => acc + i.cantidad, 0);
       setSuccess(res?.message || `Despacho de ${totalDespachado} pares registrado exitosamente.`);
+      captureFocusAnchor(transfProd);
       setShowTransfModal(false);
       setTransfProd(null);
-      loadProducts();
+      loadProducts(true);
       setTimeout(() => setSuccess(""), 5000);
     } catch (err: any) {
       setTransfError(err.message || "Error al realizar el despacho inter-sucursal.");
@@ -570,7 +640,7 @@ export default function InventarioComponent({ online, userRole, activeSucursalId
           <p className="text-xs text-[var(--muted-foreground)] font-medium mt-0.5">Control físico de existencias por modelo, serie y talla en tiempo real</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 shrink-0 w-full sm:w-auto">
-          <button onClick={loadProducts} className="p-2.5 border border-[var(--border)] rounded-xl text-[var(--muted-foreground)] hover:bg-[var(--muted)] transition-colors shrink-0 cursor-pointer" title="Actualizar inventario">
+          <button onClick={() => loadProducts(false)} className="p-2.5 border border-[var(--border)] rounded-xl text-[var(--muted-foreground)] hover:bg-[var(--muted)] transition-colors shrink-0 cursor-pointer" title="Actualizar inventario">
             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
           </button>
           <div className="relative">
@@ -624,6 +694,7 @@ export default function InventarioComponent({ online, userRole, activeSucursalId
             return (
               <div
                 key={m.id}
+                data-model-key={m.id}
                 className="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-xs hover:shadow-md transition-all"
               >
                 {/* Resumen Cabecera del Modelo */}
@@ -749,6 +820,7 @@ export default function InventarioComponent({ online, userRole, activeSucursalId
                           return (
                             <div
                               key={p.id}
+                              id={`variante-card-${p.id}`}
                               className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col justify-between gap-3 shadow-xs transition-all"
                             >
                               <div className="flex items-start justify-between gap-2">

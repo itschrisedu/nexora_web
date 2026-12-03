@@ -1163,11 +1163,23 @@ export default function ModelosComponent({
 
 
 
-  // Referencias para mantener el foco y scroll en el modelo que se está configurando/editando
+  // Referencias para mantener el foco y scroll en el modelo/variante que se está configurando/editando
 
   const lastActiveModelIdRef = useRef<string | null>(null);
 
+  const lastActiveVariantIdRef = useRef<string | null>(null);
+
   const lastActiveModelCodeRef = useRef<string | null>(null);
+
+  const savedScrollTopRef = useRef<number | null>(null);
+
+  const captureMainScroll = () => {
+    if (typeof document === 'undefined') return;
+    const mainEl = document.getElementById('nexora-main-content');
+    if (mainEl) {
+      savedScrollTopRef.current = mainEl.scrollTop;
+    }
+  };
 
 
 
@@ -1945,19 +1957,39 @@ export default function ModelosComponent({
 
       setLoading(false);
 
-      // Restaurar foco visual y scroll sin perder la posición del modelo que se estaba configurando
+      // Restaurar foco visual y scroll sin perder la posición del modelo/variante que se estaba configurando
+
+      const targetVariantId = lastActiveVariantIdRef.current;
 
       const targetId = lastActiveModelIdRef.current;
 
       const targetCode = lastActiveModelCodeRef.current;
 
-      if (targetId || targetCode) {
+      const prevScrollTop = savedScrollTopRef.current;
+
+      if (targetVariantId || targetId || targetCode || prevScrollTop !== null) {
 
         const scrollToElement = (attempt = 0) => {
 
+          const mainEl = document.getElementById('nexora-main-content');
+
+          if (mainEl && prevScrollTop !== null && attempt === 0) {
+
+            mainEl.scrollTop = prevScrollTop;
+
+            savedScrollTopRef.current = null;
+
+          }
+
           let el: HTMLElement | null = null;
 
-          if (targetId) {
+          if (targetVariantId) {
+
+            el = document.getElementById(`variante-card-${targetVariantId}`);
+
+          }
+
+          if (!el && targetId) {
 
             el = document.getElementById(`modelo-card-${targetId}`) || document.getElementById(`modelo-red-${targetId}`);
 
@@ -1971,7 +2003,21 @@ export default function ModelosComponent({
 
           if (el) {
 
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const containerRect = mainEl?.getBoundingClientRect();
+
+            const elRect = el.getBoundingClientRect();
+
+            const alreadyVisible = containerRect
+
+              ? elRect.top >= containerRect.top + 8 && elRect.bottom <= containerRect.bottom - 8
+
+              : false;
+
+            if (!alreadyVisible) {
+
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+            }
 
             el.classList.add('ring-2', 'ring-blue-500', 'ring-offset-2', 'transition-all');
 
@@ -1980,6 +2026,8 @@ export default function ModelosComponent({
               el?.classList.remove('ring-2', 'ring-blue-500', 'ring-offset-2');
 
             }, 2000);
+
+            lastActiveVariantIdRef.current = null;
 
             lastActiveModelIdRef.current = null;
 
@@ -1990,6 +2038,8 @@ export default function ModelosComponent({
             setTimeout(() => scrollToElement(attempt + 1), 80);
 
           } else {
+
+            lastActiveVariantIdRef.current = null;
 
             lastActiveModelIdRef.current = null;
 
@@ -2729,7 +2779,11 @@ export default function ModelosComponent({
 
   const openAddColorModal = (m: ModeloAgrupado) => {
 
+    captureMainScroll();
+
     lastActiveModelIdRef.current = m.id;
+
+    lastActiveVariantIdRef.current = null;
 
     setExpandedModels(prev => ({ ...prev, [m.id]: true }));
 
@@ -3599,6 +3653,10 @@ export default function ModelosComponent({
 
       lastActiveModelIdRef.current = modelId;
 
+      lastActiveVariantIdRef.current = null;
+
+      if (savedScrollTopRef.current === null) captureMainScroll();
+
 
 
       loadData(true);
@@ -3849,7 +3907,11 @@ export default function ModelosComponent({
 
   const openPrice = (p: Producto, modelId?: string) => {
 
+    captureMainScroll();
+
     const actualModelId = modelId || p.modelId;
+
+    lastActiveVariantIdRef.current = p.id;
 
     if (actualModelId) {
 
@@ -3893,6 +3955,10 @@ export default function ModelosComponent({
 
       }
 
+      lastActiveVariantIdRef.current = priceProd.id;
+
+      if (savedScrollTopRef.current === null) captureMainScroll();
+
       await ApiService.patch(`/inventario/productos/${priceProd.id}/precio`, {
 
         nuevoPrecioCosto: parseDecimalNumber(newCosto),
@@ -3931,7 +3997,11 @@ export default function ModelosComponent({
 
   const openEditProduct = (p: Producto, modelId?: string) => {
 
+    captureMainScroll();
+
     const actualModelId = modelId || p.modelId;
+
+    lastActiveVariantIdRef.current = p.id;
 
     if (actualModelId) {
 
@@ -4209,7 +4279,11 @@ export default function ModelosComponent({
 
   const openEditSupplierSeries = (p: Producto, m: ModeloAgrupado, specificSupplierVariants?: Producto[]) => {
 
+    captureMainScroll();
+
     lastActiveModelIdRef.current = m.id;
+
+    lastActiveVariantIdRef.current = p.id;
 
     setSupplierSeriesTargetModel(m);
 
@@ -4723,6 +4797,8 @@ export default function ModelosComponent({
 
       lastActiveModelIdRef.current = supplierSeriesTargetModel.id;
 
+      if (savedScrollTopRef.current === null) captureMainScroll();
+
       setSuccess(res?.message || `Series y precios del proveedor sincronizados exitosamente en todos los colores.`);
 
       setShowSupplierSeriesModal(false);
@@ -5075,6 +5151,10 @@ export default function ModelosComponent({
 
       }
 
+      lastActiveVariantIdRef.current = editProduct.id;
+
+      if (savedScrollTopRef.current === null) captureMainScroll();
+
 
 
       setSuccess("Variante y series del proveedor actualizadas exitosamente.");
@@ -5387,6 +5467,10 @@ export default function ModelosComponent({
 
 
       lastActiveModelIdRef.current = editModel.id;
+
+      lastActiveVariantIdRef.current = null;
+
+      if (savedScrollTopRef.current === null) captureMainScroll();
 
       setSuccess(res?.message || "Modelo y series sincronizados exitosamente en todos los colores.");
 
@@ -5710,6 +5794,10 @@ export default function ModelosComponent({
 
             if (modelId) lastActiveModelIdRef.current = modelId;
 
+            lastActiveVariantIdRef.current = id;
+
+            captureMainScroll();
+
             await ApiService.patch(`/inventario/productos/${id}/toggle`, {});
 
             setSuccess(`Variante deshabilitada correctamente.`);
@@ -5741,6 +5829,10 @@ export default function ModelosComponent({
         try {
 
           if (modelId) lastActiveModelIdRef.current = modelId;
+
+          lastActiveVariantIdRef.current = id;
+
+          captureMainScroll();
 
           await ApiService.patch(`/inventario/productos/${id}/toggle`, {});
 
@@ -6883,6 +6975,8 @@ export default function ModelosComponent({
                                       <div
 
                                         key={p.id}
+
+                                        id={`variante-card-${p.id}`}
 
                                         className={`bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 flex flex-col justify-between gap-3 shadow-sm transition-all ${!p.activo ? "opacity-60 bg-[var(--muted)]/10 border-dashed" : ""
 
