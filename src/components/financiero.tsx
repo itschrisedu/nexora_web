@@ -2082,13 +2082,15 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
 
 
-      // Abonos del día de hoy para este cliente
+      // Abonos del día de hoy para este cliente (incluyendo todas sus notas para no partir pagos consolidados)
 
-      const todosAbonosCliente = listaCobros.flatMap((c) => c.abonos || []);
+      const cobrosCompletosCliente = cobros.filter((c) => c.clientId === clientId);
+
+      const todosAbonosCliente = (cobrosCompletosCliente.length > 0 ? cobrosCompletosCliente : listaCobros).flatMap((c) => c.abonos || []);
 
       const abonosHoy = todosAbonosCliente.filter((a) => esMismoDia(a.createdAt));
 
-      const totalAbonadoHoy = abonosHoy.reduce((sum, a) => sum + Number(a.monto || 0), 0);
+      const totalAbonadoHoy = Math.round(abonosHoy.reduce((sum, a) => sum + Number(a.monto || 0), 0) * 100) / 100;
 
       const haCobradoHoy = abonosHoy.length > 0;
 
@@ -2258,13 +2260,14 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
 
 
-  // Agrupación de los últimos 3 abonos reales del cliente (tal como se realizaron los pagos unificados)
+  // Agrupación estricta de los últimos 3 abonos reales del cliente por recibo único (sin subdividir entre notas)
 
   const ultimos3AbonosCliente = useMemo(() => {
 
-    if (!carteraSeleccionada?.cobros) return [];
+    if (!carteraSeleccionada) return [];
 
-
+    const cobrosClienteParaAbonos = cobros.filter((c) => c.clientId === carteraSeleccionada.clientId);
+    const fuenteCobros = cobrosClienteParaAbonos.length > 0 ? cobrosClienteParaAbonos : (carteraSeleccionada.cobros || []);
 
     const todosAbonos: Array<{
 
@@ -2292,7 +2295,7 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
 
 
-    carteraSeleccionada.cobros.forEach((c) => {
+    fuenteCobros.forEach((c) => {
 
       const numNota = c.saleNote?.numero
 
@@ -2342,6 +2345,7 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
       metodo: string;
       createdAt: string;
       createdAtMs: number;
+      lastItemTimeMs: number;
       notas: string;
       reciboRef?: string;
       usuarioNombre?: string;
@@ -2351,25 +2355,25 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
     todosAbonos.forEach((a) => {
       const aTime = new Date(a.createdAt).getTime();
-      const matchRec = a.notas?.match(/\[REC-([A-Z0-9]+)\]/i);
-      const recTag = matchRec ? `REC-${matchRec[1]}` : undefined;
+      const matchRec = a.notas?.match(/\[(REC-[A-Z0-9]+)\]/i);
+      const recTag = matchRec ? matchRec[1].toUpperCase() : undefined;
       const notasLimpias = a.notas
         ? a.notas.replace(/\[REC-[A-Z0-9]+\]\s*/i, '').replace(/\[PRONTO PAGO.*?\]\s*/i, '').trim()
         : '';
 
-      const match = gruposList.find((g: any) => {
-        if (recTag && g.reciboRef && recTag === g.reciboRef) return true;
-        const diff = Math.abs(aTime - (g.lastItemTimeMs || g.createdAtMs));
-        if (diff <= 900000) {
-          if (recTag && g.reciboRef && recTag !== g.reciboRef && diff > 180000) return false;
-          return true;
+      const match = gruposList.find((g) => {
+        // 1. Si ambos tienen recibo unificado [REC-XXXXXX], agrupar estrictamente por recibo idéntico
+        if (recTag || g.reciboRef) {
+          return Boolean(recTag && g.reciboRef && recTag === g.reciboRef);
         }
-        return false;
+        // 2. Para registros históricos sin tag [REC-], agrupar solo si corresponden al mismo instante y método
+        const diff = Math.abs(aTime - g.lastItemTimeMs);
+        return diff <= 5000 && a.metodo === g.metodo;
       });
 
       if (match) {
         match.montoTotal = Math.round((match.montoTotal + a.monto) * 100) / 100;
-        (match as any).lastItemTimeMs = aTime;
+        match.lastItemTimeMs = aTime;
         if (a.metodo && match.metodo && !match.metodo.includes(a.metodo)) {
           match.metodo = `${match.metodo} / ${a.metodo}`;
         }
@@ -2388,14 +2392,14 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
           usuarioNombre: a.usuarioNombre,
           usuarioSucursal: a.usuarioSucursal,
           esCobroOtraSucursal: a.esCobroOtraSucursal,
-        } as any);
+        });
       }
     });
 
     return gruposList
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       .slice(0, 3);
-  }, [carteraSeleccionada]);
+  }, [carteraSeleccionada, cobros]);
 
 
 
@@ -2731,6 +2735,43 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
     };
   };
 
+  const resolverSaldosExactosDeAbono = async (
+    cartera: ClienteCartera,
+    ref: { monto: number; numeroNota?: string; fechaIso?: string },
+  ): Promise<{ carteraFresca: ClienteCartera; saldoAnterior?: number; nuevoSaldo?: number }> => {
+    let carteraFresca = cartera;
+    let saldoAnterior: number | undefined;
+    let nuevoSaldo: number | undefined;
+    if (!online) return { carteraFresca };
+
+    try {
+      const resHistFresco = await ApiService.get(`/financiero/cliente/${cartera.clientId}/historial`);
+      if (resHistFresco?.resumen?.saldoPendienteTotal !== undefined) {
+        carteraFresca = {
+          ...cartera,
+          saldoTotalPendiente: Number(resHistFresco.resumen.saldoPendienteTotal),
+        };
+      }
+      const movAbono = Array.isArray(resHistFresco?.movimientos)
+        ? resHistFresco.movimientos.find(
+            (m: any) =>
+              m.tipo === 'ABONO' &&
+              ((ref.numeroNota && m.reciboRef === ref.numeroNota) ||
+                (Math.abs(Number(m.monto || 0) - Number(ref.monto || 0)) < 0.01 &&
+                  (!ref.fechaIso || Math.abs(new Date(m.fecha).getTime() - new Date(ref.fechaIso).getTime()) < 60000))),
+          )
+        : null;
+      if (movAbono && movAbono.saldoAnterior !== undefined && movAbono.nuevoSaldo !== undefined) {
+        saldoAnterior = Number(movAbono.saldoAnterior);
+        nuevoSaldo = Number(movAbono.nuevoSaldo);
+      }
+    } catch {
+      // Conservar datos en memoria si falla la consulta puntual
+    }
+
+    return { carteraFresca, saldoAnterior, nuevoSaldo };
+  };
+
   const handleEnviarComprobanteAbono = async (
 
     cartera: ClienteCartera,
@@ -2782,22 +2823,25 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
 
     let carteraFresca = cartera;
-    if (online && abonoInfo.nuevoSaldo === undefined) {
-      try {
-        const resHistFresco = await ApiService.get(`/financiero/cliente/${cartera.clientId}/historial`);
-        if (resHistFresco?.resumen?.saldoPendienteTotal !== undefined) {
-          carteraFresca = {
-            ...cartera,
-            saldoTotalPendiente: Number(resHistFresco.resumen.saldoPendienteTotal),
-          };
-        }
-      } catch {
-        // Si falla la consulta puntual, conserva el saldo disponible en memoria
+    let abonoInfoConSaldos = abonoInfo;
+    if (abonoInfo.nuevoSaldo === undefined) {
+      const resuelto = await resolverSaldosExactosDeAbono(cartera, {
+        monto: abonoInfo.monto,
+        numeroNota: abonoInfo.numeroNota,
+        fechaIso: abonoInfo.fechaIso,
+      });
+      carteraFresca = resuelto.carteraFresca;
+      if (resuelto.saldoAnterior !== undefined && resuelto.nuevoSaldo !== undefined) {
+        abonoInfoConSaldos = {
+          ...abonoInfo,
+          saldoAnterior: resuelto.saldoAnterior,
+          nuevoSaldo: resuelto.nuevoSaldo,
+        };
       }
     }
 
-    const dataAbono = armarDatosComprobanteAbono(carteraFresca, abonoInfo);
-    const movFecha = await obtenerMovimientosDeFechaCliente(carteraFresca, abonoInfo.fechaIso);
+    const dataAbono = armarDatosComprobanteAbono(carteraFresca, abonoInfoConSaldos);
+    const movFecha = await obtenerMovimientosDeFechaCliente(carteraFresca, abonoInfoConSaldos.fechaIso);
     if (movFecha.entregasHoy.length > 0) {
       dataAbono.movimiento.entregasHoy = movFecha.entregasHoy;
     }
@@ -7558,10 +7602,6 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
                                         const cCfg = getCobroConfig(cobroItem.estado);
 
-                                        const abonosHoyCobro = (cobroItem.abonos || []).filter((a) => esMismoDia(a.createdAt));
-
-                                        const totalAbonadoHoyCobro = abonosHoyCobro.reduce((sum, a) => sum + Number(a.monto || 0), 0);
-
                                         const numNota = cobroItem.saleNote?.numero
 
                                           ? `NOTA #${String(cobroItem.saleNote.numero).padStart(4, '0')}`
@@ -7731,18 +7771,6 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
                                                       {cCfg.label}
 
                                                     </span>
-
-                                                    {abonosHoyCobro.length > 0 && (
-
-                                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono">
-
-                                                        <CheckCircle2 size={11} className="text-emerald-600 dark:text-emerald-400" />
-
-                                                        <span>Abonado hoy: ${totalAbonadoHoyCobro.toFixed(2)}</span>
-
-                                                      </span>
-
-                                                    )}
 
                                                   </div>
 
@@ -9147,9 +9175,15 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
 
                             type="button"
 
-                            onClick={() => {
+                            onClick={async () => {
 
-                              const dataAbono = armarDatosComprobanteAbono(carteraSeleccionada, {
+                              const resuelto = await resolverSaldosExactosDeAbono(carteraSeleccionada, {
+                                monto: a.montoTotal,
+                                numeroNota: a.reciboRef,
+                                fechaIso: a.createdAt,
+                              });
+
+                              const dataAbono = armarDatosComprobanteAbono(resuelto.carteraFresca, {
 
                                 monto: a.montoTotal,
 
@@ -9164,6 +9198,10 @@ export default function FinancieroComponent({ online, activeSucursalId, sucursal
                                 usuarioNombre: a.usuarioNombre,
 
                                 sucursalNombre: a.usuarioSucursal,
+
+                                saldoAnterior: resuelto.saldoAnterior,
+
+                                nuevoSaldo: resuelto.nuevoSaldo,
 
                               });
 
