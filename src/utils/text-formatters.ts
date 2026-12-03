@@ -191,16 +191,40 @@ export function validarEmailEstricto(email: string, obligatorio: boolean = false
 /**
  * Formatea un número de teléfono celular:
  * - Permite únicamente dígitos numéricos.
- * - Limita la longitud a máximo 10 dígitos.
+ * - Si empieza por 0, limita estrictamente a máximo 10 dígitos.
+ * - Si viene con prefijo +593, 593 o 00593 (ej. copiado de WhatsApp),
+ *   reemplaza el código de país por 0 y deja los 10 dígitos locales.
  */
 export function formatearTelefono(telefono: string): string {
   if (!telefono) return '';
   let limpio = telefono.replace(/\D/g, '');
-  if (limpio.startsWith('5939') && limpio.length === 12) {
-    limpio = '0' + limpio.substring(3);
-  } else if (limpio.startsWith('593') && limpio.length === 11) {
-    limpio = '0' + limpio.substring(3);
+
+  if (limpio.startsWith('00593')) {
+    limpio = limpio.substring(2);
   }
+
+  if (limpio.startsWith('59309') && limpio.length >= 13) {
+    return limpio.substring(3, 13);
+  }
+
+  if (limpio.startsWith('5939') && limpio.length >= 12) {
+    return '0' + limpio.substring(3, 12);
+  }
+
+  if (
+    limpio.startsWith('593') &&
+    !limpio.startsWith('5939') &&
+    !limpio.startsWith('5930') &&
+    limpio.length === 11
+  ) {
+    return '0' + limpio.substring(3);
+  }
+
+  if (limpio.startsWith('593')) {
+    const maxLenPrefijo = limpio.startsWith('5930') ? 13 : 12;
+    return limpio.slice(0, maxLenPrefijo);
+  }
+
   return limpio.slice(0, 10);
 }
 

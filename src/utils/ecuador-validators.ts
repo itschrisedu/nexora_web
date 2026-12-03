@@ -107,8 +107,14 @@ export function validarTelefonoCelular(telefono: string): boolean {
   if (!telefono) return false;
   let limpio = telefono.trim().replace(/\D/g, '');
 
-  // Normalizar prefijo internacional si viene con 5939...
-  if (limpio.startsWith('5939') && limpio.length === 12) {
+  if (limpio.startsWith('00593')) {
+    limpio = limpio.substring(2);
+  }
+
+  // Normalizar prefijo internacional si viene con 59309... o 5939...
+  if (limpio.startsWith('59309') && limpio.length === 13) {
+    limpio = limpio.substring(3);
+  } else if (limpio.startsWith('5939') && limpio.length === 12) {
     limpio = '0' + limpio.substring(3);
   }
 
@@ -121,7 +127,12 @@ export function validarTelefonoCelular(telefono: string): boolean {
 export function normalizarTelefonoCelular(telefono: string): string {
   if (!telefono) return '';
   let limpio = telefono.trim().replace(/\D/g, '');
-  if (limpio.startsWith('5939') && limpio.length === 12) {
+  if (limpio.startsWith('00593')) {
+    limpio = limpio.substring(2);
+  }
+  if (limpio.startsWith('59309') && limpio.length === 13) {
+    limpio = limpio.substring(3);
+  } else if (limpio.startsWith('5939') && limpio.length === 12) {
     limpio = '0' + limpio.substring(3);
   }
   return limpio;

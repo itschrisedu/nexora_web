@@ -1820,8 +1820,16 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                   <input
                     type="tel"
                     required
-                    maxLength={10}
                     value={telefono}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData?.getData("text") || "";
+                      const digits = pasted.replace(/\D/g, "");
+                      if (digits.startsWith("593") || digits.startsWith("00593")) {
+                        e.preventDefault();
+                        setTelefono(formatearTelefono(pasted));
+                        if (telErr) setTelErr("");
+                      }
+                    }}
                     onChange={(e) => {
                       const val = formatearTelefono(e.target.value);
                       setTelefono(val);

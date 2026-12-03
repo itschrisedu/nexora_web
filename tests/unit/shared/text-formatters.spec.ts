@@ -76,7 +76,14 @@ describe('Normalizadores y Formateadores de Texto', () => {
   describe('formatearTelefono', () => {
     it('debe formatear teléfonos celulares ecuatorianos adecuadamente sin borrar números', () => {
       expect(formatearTelefono('0987654321')).toBe('0987654321');
+      expect(formatearTelefono('098765432199')).toBe('0987654321');
       expect(formatearTelefono('+593 98 765 4321')).toBe('0987654321');
+      expect(formatearTelefono('+593987654321')).toBe('0987654321');
+      expect(formatearTelefono('+593 098 765 4321')).toBe('0987654321');
+      expect(formatearTelefono('00593 98 765 4321')).toBe('0987654321');
+      expect(formatearTelefono('\u202A+593 99-123-4567\u202C')).toBe('0991234567');
+      expect(formatearTelefono('59398765432')).toBe('59398765432');
+      expect(formatearTelefono('593987654321')).toBe('0987654321');
     });
   });
 

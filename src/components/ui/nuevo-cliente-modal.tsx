@@ -111,27 +111,34 @@ export default function NuevoClienteModal({
       return;
     }
 
-    // Si es solo dígitos (cédula o teléfono)
-    if (/^\d+$/.test(busquedaLimpia)) {
-      if (busquedaLimpia.startsWith("09") && busquedaLimpia.length <= 10) {
-        setTelefono(busquedaLimpia);
+    // Si es solo dígitos o formato telefónico (cédula, RUC o teléfono con +593)
+    const soloDigitos = busquedaLimpia.replace(/\D/g, "");
+    const esSoloFormatoNumericoOTel = /^[\d+\s().\-\u200E\u200F\u202A-\u202E]+$/.test(busquedaLimpia);
+    if (esSoloFormatoNumericoOTel && soloDigitos.length > 0) {
+      const telFormateado = formatearTelefono(busquedaLimpia);
+      if (
+        (soloDigitos.startsWith("09") && soloDigitos.length <= 10) ||
+        soloDigitos.startsWith("593") ||
+        soloDigitos.startsWith("00593")
+      ) {
+        setTelefono(telFormateado);
         setNombre("");
         setApellido("");
         setNumDoc("");
-      } else if (busquedaLimpia.length === 10) {
+      } else if (soloDigitos.length === 10) {
         setTipoDoc("CEDULA");
-        setNumDoc(busquedaLimpia);
+        setNumDoc(soloDigitos);
         setNombre("");
         setApellido("");
         setTelefono("");
-      } else if (busquedaLimpia.length === 13) {
+      } else if (soloDigitos.length === 13) {
         setTipoDoc("RUC");
-        setNumDoc(busquedaLimpia);
+        setNumDoc(soloDigitos);
         setNombre("");
         setApellido("");
         setTelefono("");
       } else {
-        setNumDoc(busquedaLimpia);
+        setNumDoc(soloDigitos);
         setNombre("");
         setApellido("");
         setTelefono("");
@@ -403,8 +410,16 @@ export default function NuevoClienteModal({
                 <input
                   type="tel"
                   required
-                  maxLength={10}
                   value={telefono}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData?.getData("text") || "";
+                    const digits = pasted.replace(/\D/g, "");
+                    if (digits.startsWith("593") || digits.startsWith("00593")) {
+                      e.preventDefault();
+                      setTelefono(formatearTelefono(pasted));
+                      if (telErr) setTelErr("");
+                    }
+                  }}
                   onChange={(e) => {
                     const val = formatearTelefono(e.target.value);
                     setTelefono(val);
