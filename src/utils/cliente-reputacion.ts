@@ -20,10 +20,10 @@ export function getClienteReputacion(c: {
     return {
       tipo: 'REGULAR',
       label: 'Cliente Regular',
-      badgeClass: 'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/20',
+      badgeClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
       icon: '👤',
       descripcion: 'Sin historial crediticio suficiente',
-      colorTexto: 'text-slate-600 dark:text-slate-400',
+      colorTexto: 'text-amber-600 dark:text-amber-400',
     };
   }
 
@@ -91,12 +91,12 @@ export function getClienteReputacion(c: {
   return {
     tipo: 'REGULAR',
     label: totalCompras > 0 ? 'Cliente Regular' : 'Cliente Nuevo / Regular',
-    badgeClass: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20 font-semibold shadow-2xs',
+    badgeClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 font-semibold shadow-2xs',
     icon: '👤',
     descripcion:
       totalCompras > 0
         ? `${totalCompras} ${totalCompras === 1 ? 'compra al día' : 'compras al día'} (acumulando para Nivel 1)`
         : 'Cliente nuevo en la plataforma',
-    colorTexto: 'text-blue-600 dark:text-blue-400',
+    colorTexto: 'text-amber-600 dark:text-amber-400',
   };
 }

@@ -162,8 +162,15 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
     onConfirm: () => {},
   });
 
-  // Config del Negocio
+  // Config del Negocio y topes de crédito vigentes
   const [businessNombre, setBusinessNombre] = useState('NEXORA');
+  const [nivelesLimite, setNivelesLimite] = useState<Record<string, number>>({
+    SIN_CREDITO: 0,
+    NIVEL_1: 300,
+    NIVEL_2: 700,
+    NIVEL_3: 1500,
+    NIVEL_4: 3000,
+  });
 
   // Campos del formulario cliente
   const [nombre, setNombre] = useState("");
@@ -188,8 +195,18 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
   useEffect(() => {
     loadClientes();
     loadBusinessInfo();
+    loadNivelesCredito();
     if (vista === 'INACTIVOS') loadInactivos();
   }, [online, vista, activeSucursalId]);
+
+  useEffect(() => {
+    const onConfigChanged = () => {
+      loadNivelesCredito();
+      loadClientes(true);
+    };
+    window.addEventListener("nexora:config-changed", onConfigChanged);
+    return () => window.removeEventListener("nexora:config-changed", onConfigChanged);
+  }, [online]);
 
   // === Snapshot del formulario de cliente al abrir ===
   useEffect(() => {
@@ -236,6 +253,31 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [showMobileDetailModal, showCreate, showEdit, showModalWhatsApp, showDiscardModal, confirmModal.isOpen, safeDismissModal, closeClienteModal, closeWhatsAppModal, isClienteFormDirty]);
+
+  const loadNivelesCredito = async () => {
+    try {
+      if (online) {
+        const nivelesData = await ApiService.get("/configuracion/niveles-credito");
+        if (Array.isArray(nivelesData) && nivelesData.length > 0) {
+          const mapa: Record<string, number> = {
+            SIN_CREDITO: 0,
+            NIVEL_1: 300,
+            NIVEL_2: 700,
+            NIVEL_3: 1500,
+            NIVEL_4: 3000,
+          };
+          for (const item of nivelesData) {
+            if (item?.nivel) {
+              mapa[item.nivel] = Number(item.limiteDolares ?? 0);
+            }
+          }
+          setNivelesLimite(mapa);
+        }
+      }
+    } catch {
+      // mantiene valores base si no están disponibles
+    }
+  };
 
   const loadBusinessInfo = async () => {
     try {
@@ -1094,7 +1136,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                           : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-red-500/10 hover:text-red-500"
                       }`}
                     >
-                      Sin Crédito
+                      Sin Crédito (${Number(nivelesLimite.SIN_CREDITO ?? 0).toLocaleString("en-US")})
                     </button>
 
                     <button
@@ -1107,7 +1149,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                           : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-blue-500/10 hover:text-blue-600"
                       }`}
                     >
-                      Nivel 1
+                      Nivel 1 (${Number(nivelesLimite.NIVEL_1 ?? 300).toLocaleString("en-US")})
                     </button>
 
                     <button
@@ -1120,7 +1162,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                           : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-amber-500/10 hover:text-amber-600"
                       }`}
                     >
-                      Nivel 2
+                      Nivel 2 (${Number(nivelesLimite.NIVEL_2 ?? 700).toLocaleString("en-US")})
                     </button>
 
                     <button
@@ -1133,7 +1175,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                           : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-purple-500/10 hover:text-purple-600"
                       }`}
                     >
-                      Nivel 3
+                      Nivel 3 (${Number(nivelesLimite.NIVEL_3 ?? 1500).toLocaleString("en-US")})
                     </button>
 
                     <button
@@ -1146,7 +1188,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                           : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-yellow-500/10 hover:text-yellow-600"
                       }`}
                     >
-                      Nivel 4 (Oro / VIP)
+                      Nivel 4 (Oro / VIP - ${Number(nivelesLimite.NIVEL_4 ?? 3000).toLocaleString("en-US")})
                     </button>
                   </div>
                 </div>
@@ -1311,7 +1353,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                         : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-red-500/10 hover:text-red-500"
                     }`}
                   >
-                    Sin Crédito ($0)
+                    Sin Crédito (${Number(nivelesLimite.SIN_CREDITO ?? 0).toLocaleString("en-US")})
                   </button>
 
                   <button
@@ -1324,7 +1366,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                         : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-blue-500/10 hover:text-blue-600"
                     }`}
                   >
-                    Nivel 1 ($200)
+                    Nivel 1 (${Number(nivelesLimite.NIVEL_1 ?? 300).toLocaleString("en-US")})
                   </button>
 
                   <button
@@ -1337,7 +1379,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                         : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-amber-500/10 hover:text-amber-600"
                     }`}
                   >
-                    Nivel 2 ($500)
+                    Nivel 2 (${Number(nivelesLimite.NIVEL_2 ?? 700).toLocaleString("en-US")})
                   </button>
 
                   <button
@@ -1350,7 +1392,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                         : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-purple-500/10 hover:text-purple-600"
                     }`}
                   >
-                    Nivel 3 ($1,000)
+                    Nivel 3 (${Number(nivelesLimite.NIVEL_3 ?? 1500).toLocaleString("en-US")})
                   </button>
 
                   <button
@@ -1363,7 +1405,7 @@ export default function ClientesComponent({ online, activeSucursalId, sucursales
                         : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-yellow-500/10 hover:text-yellow-600"
                     }`}
                   >
-                    Nivel 4 (Oro / VIP - $2,500+)
+                    Nivel 4 (Oro / VIP - ${Number(nivelesLimite.NIVEL_4 ?? 3000).toLocaleString("en-US")})
                   </button>
                 </div>
               </div>
