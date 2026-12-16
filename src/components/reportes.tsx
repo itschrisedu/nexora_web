@@ -3119,6 +3119,20 @@ export default function ReportesComponent({
 
             {
 
+              id: 'estrategia' as const,
+
+              label: 'Finanzas & Rendimiento',
+
+              badge: '4 reportes',
+
+              icon: <TrendingUp size={15} />,
+
+              color: 'text-amber-500',
+
+            },
+
+            {
+
               id: 'comercial' as const,
 
               label: 'Comercial & Ventas',
@@ -3156,20 +3170,6 @@ export default function ReportesComponent({
               icon: <Receipt size={15} />,
 
               color: 'text-purple-500',
-
-            },
-
-            {
-
-              id: 'estrategia' as const,
-
-              label: 'Finanzas & Rendimiento',
-
-              badge: '4 reportes',
-
-              icon: <TrendingUp size={15} />,
-
-              color: 'text-amber-500',
 
             },
 
