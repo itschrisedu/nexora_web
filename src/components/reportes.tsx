@@ -573,6 +573,18 @@ export default function ReportesComponent({
 
 
   useEffect(() => {
+    if (tabActiva !== 'pos') setPosData(null);
+    if (tabActiva !== 'sucursales') setSucursalesReporteData(null);
+    if (tabActiva !== 'modelos') setModelosMargenData(null);
+    if (tabActiva !== 'cobranzas') setCobranzasData(null);
+    if (tabActiva !== 'campanas') setCampanasData(null);
+    if (tabActiva !== 'proveedores') setProveedoresData(null);
+    if (tabActiva !== 'inventario_fifo') setInventarioFifoData(null);
+    if (tabActiva !== 'entregas_pedidos') setEntregasData(null);
+    if (tabActiva !== 'ventas_cliente' && tabActiva !== 'ventas_modelos_foto') setVentasDetalladasData(null);
+  }, [periodo, fechaDesde, fechaHasta, sucursalSeleccionada, vendedorSeleccionado, canalSeleccionado]);
+
+  useEffect(() => {
 
     cargarReporte();
 
@@ -1047,6 +1059,23 @@ export default function ReportesComponent({
 
 
 
+  const appendFiltrosGlobales = (params: URLSearchParams) => {
+    params.append('periodo', periodo);
+    if (periodo === 'PERSONALIZADO') {
+      if (fechaDesde) params.append('fechaDesde', fechaDesde);
+      if (fechaHasta) params.append('fechaHasta', fechaHasta);
+    }
+    if (sucursalSeleccionada && sucursalSeleccionada !== 'TODAS') {
+      params.append('sucursalId', sucursalSeleccionada);
+    }
+    if (vendedorSeleccionado && vendedorSeleccionado !== 'TODOS') {
+      params.append('vendedorId', vendedorSeleccionado);
+    }
+    if (canalSeleccionado && canalSeleccionado !== 'TODOS') {
+      params.append('canal', canalSeleccionado);
+    }
+  };
+
   const cargarCampanas = async () => {
 
     setLoadingCampanas(true);
@@ -1055,11 +1084,7 @@ export default function ReportesComponent({
 
       const params = new URLSearchParams();
 
-      if (sucursalSeleccionada && sucursalSeleccionada !== 'TODAS') {
-
-        params.append('sucursalId', sucursalSeleccionada);
-
-      }
+      appendFiltrosGlobales(params);
 
       const data = await ApiService.get(`/reportes/campanas?${params.toString()}`);
 
@@ -1163,21 +1188,7 @@ export default function ReportesComponent({
 
       const params = new URLSearchParams();
 
-      if (periodo) params.append('periodo', periodo);
-
-      if (periodo === 'PERSONALIZADO') {
-
-        if (fechaDesde) params.append('fechaDesde', fechaDesde);
-
-        if (fechaHasta) params.append('fechaHasta', fechaHasta);
-
-      }
-
-      if (sucursalSeleccionada && sucursalSeleccionada !== 'TODAS') {
-
-        params.append('sucursalId', sucursalSeleccionada);
-
-      }
+      appendFiltrosGlobales(params);
 
       if (filtroCategoriaModelo && filtroCategoriaModelo !== 'TODAS') {
 
@@ -1215,11 +1226,7 @@ export default function ReportesComponent({
 
       const params = new URLSearchParams();
 
-      if (sucursalSeleccionada && sucursalSeleccionada !== 'TODAS') {
-
-        params.append('sucursalId', sucursalSeleccionada);
-
-      }
+      appendFiltrosGlobales(params);
 
       if (filtroFifoSerie && filtroFifoSerie !== 'TODAS') {
 
@@ -1281,11 +1288,7 @@ export default function ReportesComponent({
 
       const params = new URLSearchParams();
 
-      if (sucursalSeleccionada && sucursalSeleccionada !== 'TODAS') {
-
-        params.append('sucursalId', sucursalSeleccionada);
-
-      }
+      appendFiltrosGlobales(params);
 
       params.append('estadoVista', subTabEntregas);
 
@@ -1521,61 +1524,7 @@ export default function ReportesComponent({
 
       const params = new URLSearchParams();
 
-      if (periodo === 'PERSONALIZADO') {
-
-        if (fechaDesde) params.append('fechaDesde', fechaDesde);
-
-        if (fechaHasta) params.append('fechaHasta', fechaHasta);
-
-      } else {
-
-        const hoy = new Date();
-
-        let fInicio = new Date();
-
-        if (periodo === 'HOY') {
-
-          fInicio = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
-
-        } else if (periodo === 'SEMANAL') {
-
-          fInicio.setDate(hoy.getDate() - 7);
-
-        } else if (periodo === 'MENSUAL') {
-
-          fInicio.setDate(hoy.getDate() - 30);
-
-        } else if (periodo === 'TRIMESTRAL') {
-
-          fInicio.setDate(hoy.getDate() - 90);
-
-        } else if (periodo === 'ANUAL') {
-
-          fInicio.setDate(hoy.getDate() - 365);
-
-        }
-
-        params.append('fechaDesde', fInicio.toISOString().split('T')[0]);
-
-        params.append('fechaHasta', hoy.toISOString().split('T')[0]);
-
-      }
-
-
-
-      if (canalSeleccionado && canalSeleccionado !== 'TODOS') {
-
-        params.append('canal', canalSeleccionado);
-
-      }
-
-      if (sucursalSeleccionada && sucursalSeleccionada !== 'TODAS') {
-
-        params.append('sucursalId', sucursalSeleccionada);
-
-      }
-
-
+      appendFiltrosGlobales(params);
 
       const data = await ApiService.get(`/reportes/ventas-detalladas?${params.toString()}`);
 
