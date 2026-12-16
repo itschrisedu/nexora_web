@@ -10206,7 +10206,9 @@ export default function ReportesComponent({
 
                                         <div className="text-[10px] text-[var(--muted-foreground)]">
 
-                                          {c.ultimoAbono}
+                                          {isNaN(new Date(c.ultimoAbono).getTime())
+                                            ? String(c.ultimoAbono).split('T')[0]
+                                            : new Date(c.ultimoAbono).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil' })}
 
                                         </div>
 

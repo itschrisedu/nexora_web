@@ -1049,7 +1049,12 @@ export function generarReporteCobranzasPdf(data: ReporteCobranzasData): jsPDF {
 
     doc.setTextColor(30, 41, 59);
     doc.setFont('helvetica', 'normal');
-    doc.text(c.ultimoAbono ? `${c.ultimoAbono}` : 'Sin abonos', x, y + 5); x += colW[5];
+    const fechaUltimoAbono = c.ultimoAbono
+      ? (isNaN(new Date(c.ultimoAbono).getTime())
+          ? String(c.ultimoAbono).split('T')[0]
+          : new Date(c.ultimoAbono).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil' }))
+      : 'Sin abonos';
+    doc.text(fechaUltimoAbono, x, y + 5); x += colW[5];
     doc.text(`${c.nivelCredito || 'REGULAR'} (${c.scoreCrediticio ?? 50} pts)`, x, y + 5);
 
     y += 7;
