@@ -1,6 +1,22 @@
 import { jsPDF } from 'jspdf';
 import { formatearNombreSerie, capitalizarNombreCompleto } from '../utils/text-formatters';
 
+function formatearFechaSoloDiaPdf(valor?: string | Date | null): string {
+  if (!valor) return '';
+  if (valor instanceof Date) {
+    return isNaN(valor.getTime())
+      ? ''
+      : valor.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Guayaquil' });
+  }
+  const str = String(valor).trim();
+  if (!str) return '';
+  const parsed = new Date(str);
+  if (!isNaN(parsed.getTime()) && (str.includes('T') || /^\d{4}-\d{2}-\d{2}/.test(str))) {
+    return parsed.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Guayaquil' });
+  }
+  return str.split(',')[0].split(' ')[0].trim();
+}
+
 // ══════════════════════════════════════════════════════════════
 // INTERFACES GLOBALES DE REPORTES
 // ══════════════════════════════════════════════════════════════
@@ -446,7 +462,7 @@ function dibujarEncabezado(
   doc.setFontSize(7);
   doc.setFont('helvetica', 'normal');
   doc.text(`Periodo: ${periodo}`, pageWidth - marginRight - 8, y + 16, { align: 'right' });
-  doc.text(`Generado: ${fechaGeneracion}`, pageWidth - marginRight - 8, y + 21, { align: 'right' });
+  doc.text(`Generado: ${formatearFechaSoloDiaPdf(fechaGeneracion) || fechaGeneracion}`, pageWidth - marginRight - 8, y + 21, { align: 'right' });
 
   return y + 36;
 }
@@ -1005,7 +1021,7 @@ export function generarReporteCobranzasPdf(data: ReporteCobranzasData): jsPDF {
   doc.text('DETALLE NOMINAL DE CLIENTES CON SALDO PENDIENTE', marginLeft, y);
   y += 5;
 
-  const colW = [8, 52, 28, 18, 26, 26, 24];
+  const colW = [8, 46, 25, 14, 24, 30, 35];
   const headers = ['#', 'Cliente', 'C.I. / RUC', 'Notas', 'Saldo Deudor', 'Último Abono', 'Nivel / Score'];
 
   doc.setFillColor(15, 23, 42);
@@ -1038,9 +1054,10 @@ export function generarReporteCobranzasPdf(data: ReporteCobranzasData): jsPDF {
     x = marginLeft + 1.5;
     doc.text(`${idx + 1}`, x, y + 5); x += colW[0];
     doc.setFont('helvetica', 'bold');
-    doc.text(c.nombre.length > 30 ? c.nombre.substring(0, 28) + '..' : c.nombre, x, y + 5); x += colW[1];
+    doc.text(c.nombre.length > 26 ? c.nombre.substring(0, 24) + '..' : c.nombre, x, y + 5); x += colW[1];
     doc.setFont('helvetica', 'normal');
-    doc.text(c.cedula, x, y + 5); x += colW[2];
+    const cedulaTxt = (c.cedula || '—');
+    doc.text(cedulaTxt.length > 15 ? cedulaTxt.substring(0, 14) + '.' : cedulaTxt, x, y + 5); x += colW[2];
     doc.text(`${c.notasPendientes}`, x, y + 5); x += colW[3];
 
     doc.setTextColor(220, 38, 38);
@@ -1049,11 +1066,7 @@ export function generarReporteCobranzasPdf(data: ReporteCobranzasData): jsPDF {
 
     doc.setTextColor(30, 41, 59);
     doc.setFont('helvetica', 'normal');
-    const fechaUltimoAbono = c.ultimoAbono
-      ? (isNaN(new Date(c.ultimoAbono).getTime())
-          ? String(c.ultimoAbono).split('T')[0]
-          : new Date(c.ultimoAbono).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil' }))
-      : 'Sin abonos';
+    const fechaUltimoAbono = formatearFechaSoloDiaPdf(c.ultimoAbono) || 'Sin abonos';
     doc.text(fechaUltimoAbono, x, y + 5); x += colW[5];
     doc.text(`${c.nivelCredito || 'REGULAR'} (${c.scoreCrediticio ?? 50} pts)`, x, y + 5);
 
@@ -3819,7 +3832,7 @@ export function generarReporteGeneralIntegralPdf(data: ReporteGeneralIntegralDat
     doc.setFont('helvetica', 'bold');
     doc.text((p.numeroPedido || 'PED-000').slice(0, 12), txEnt, y + 4.2); txEnt += colWEnt[0];
     doc.setFont('helvetica', 'normal');
-    doc.text((p.createdAt?.slice(0, 10) || 'Hoy'), txEnt, y + 4.2); txEnt += colWEnt[1];
+    doc.text(formatearFechaSoloDiaPdf(p.createdAt) || 'Hoy', txEnt, y + 4.2); txEnt += colWEnt[1];
     doc.text((p.cliente?.nombre || 'Mostrador').slice(0, 20), txEnt, y + 4.2); txEnt += colWEnt[2];
     doc.text((p.calzadoResumen || 'Calzado').slice(0, 22), txEnt, y + 4.2); txEnt += colWEnt[3];
     doc.setTextColor(239, 68, 68);
@@ -3985,7 +3998,7 @@ export function generarReportePosPdf(data: ReportePosPdfData): jsPDF {
     doc.setFont('helvetica', 'bold');
     doc.text(v.numeroNota || '#POS', xv, y + 4.2); xv += colWVen[0];
     doc.setFont('helvetica', 'normal');
-    doc.text(new Date(v.fecha).toLocaleDateString('es-EC', { day: '2-digit', month: 'short' }), xv, y + 4.2); xv += colWVen[1];
+    doc.text(formatearFechaSoloDiaPdf(v.fecha) || '-', xv, y + 4.2); xv += colWVen[1];
     doc.text((v.cliente?.nombre || 'Consumidor').substring(0, 22), xv, y + 4.2); xv += colWVen[2];
     doc.text((v.vendedor?.nombre || 'Vendedor').substring(0, 16), xv, y + 4.2); xv += colWVen[3];
     doc.text(v.metodoPago || 'EFECTIVO', xv, y + 4.2); xv += colWVen[4];
@@ -4783,7 +4796,7 @@ export function generarReporteEntregasPendientesPdf(data: ReporteEntregasPendien
       doc.text(p.numeroPedido, x, y + 4.2); x += colW[0];
 
       doc.setFont('helvetica', 'normal');
-      const fechaFmt = p.createdAt ? new Date(p.createdAt).toLocaleDateString('es-EC') : '-';
+      const fechaFmt = formatearFechaSoloDiaPdf(p.createdAt) || '-';
       doc.text(fechaFmt, x, y + 4.2); x += colW[1];
 
       doc.setFont('helvetica', 'bold');

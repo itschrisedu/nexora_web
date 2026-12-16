@@ -186,7 +186,17 @@ import {
 
 import { jsPDF } from 'jspdf';
 
-
+function formatearFechaReporte(valor?: string | Date | null): string {
+  if (!valor) return '';
+  const d = valor instanceof Date ? valor : new Date(valor);
+  if (isNaN(d.getTime())) return String(valor).split('T')[0];
+  return d.toLocaleDateString('es-EC', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'America/Guayaquil',
+  });
+}
 
 type PeriodoTipo = 'HOY' | 'SEMANAL' | 'MENSUAL' | 'TRIMESTRAL' | 'ANUAL' | 'PERSONALIZADO';
 
@@ -1820,7 +1830,7 @@ export default function ReportesComponent({
 
         periodo,
 
-        fechaGeneracion: new Date().toLocaleString('es-EC'),
+        fechaGeneracion: formatearFechaReporte(new Date()),
 
         kpis,
 
@@ -1918,7 +1928,7 @@ export default function ReportesComponent({
 
       periodo,
 
-      fechaGeneracion: new Date().toLocaleString('es-EC'),
+      fechaGeneracion: formatearFechaReporte(new Date()),
 
       kpis,
 
@@ -1994,7 +2004,7 @@ export default function ReportesComponent({
 
       periodo,
 
-      fechaGeneracion: new Date().toLocaleString('es-EC'),
+      fechaGeneracion: formatearFechaReporte(new Date()),
 
       topModelos: (reporteData?.topModelos as ModeloReporte[]) || [],
 
@@ -2056,7 +2066,7 @@ export default function ReportesComponent({
 
       periodo,
 
-      fechaGeneracion: new Date().toLocaleString('es-EC'),
+      fechaGeneracion: formatearFechaReporte(new Date()),
 
       totalIngresosSucursal: kpis.totalIngresos || 0,
 
@@ -2116,7 +2126,7 @@ export default function ReportesComponent({
 
       periodo,
 
-      fechaGeneracion: new Date().toLocaleString('es-EC'),
+      fechaGeneracion: formatearFechaReporte(new Date()),
 
       totalCartera: cobranzasData.totalCartera || 0,
 
@@ -2178,7 +2188,7 @@ export default function ReportesComponent({
 
       periodo,
 
-      fechaGeneracion: new Date().toLocaleString('es-EC'),
+      fechaGeneracion: formatearFechaReporte(new Date()),
 
       campanas: campanasData.campanas as CampanaReporte[],
 
@@ -2236,7 +2246,7 @@ export default function ReportesComponent({
 
       periodo,
 
-      fechaGeneracion: new Date().toLocaleString('es-EC'),
+      fechaGeneracion: formatearFechaReporte(new Date()),
 
       totalRecaudadoCobros: kpis.totalRecaudadoCobros || 0,
 
@@ -2306,7 +2316,7 @@ export default function ReportesComponent({
 
       negocio: obtenerNegocioPayload(),
 
-      fechaGeneracion: new Date().toLocaleString('es-EC'),
+      fechaGeneracion: formatearFechaReporte(new Date()),
 
       ml: proyeccionMl,
 
@@ -2374,7 +2384,7 @@ export default function ReportesComponent({
 
         sucursalNombre,
 
-        fechaGeneracion: new Date().toLocaleString('es-EC'),
+        fechaGeneracion: formatearFechaReporte(new Date()),
 
         metricas: posData.metricas,
 
@@ -2446,7 +2456,7 @@ export default function ReportesComponent({
 
         sucursalSeleccionada: sucursalesReporteData.sucursalSeleccionada,
 
-        fechaGeneracion: new Date().toLocaleString('es-EC'),
+        fechaGeneracion: formatearFechaReporte(new Date()),
 
         totalesEmpresa: sucursalesReporteData.totalesEmpresa,
 
@@ -2520,7 +2530,7 @@ export default function ReportesComponent({
 
         periodo: periodo === 'PERSONALIZADO' ? `${fechaDesde} al ${fechaHasta}` : periodo,
 
-        fechaGeneracion: new Date().toLocaleString('es-EC'),
+        fechaGeneracion: formatearFechaReporte(new Date()),
 
         kpis: proveedoresData.kpis || {
 
@@ -6234,7 +6244,7 @@ export default function ReportesComponent({
 
                               <th className="py-3 px-4 font-bold">Nota / Comprobante</th>
 
-                              <th className="py-3 px-4 font-bold">Fecha / Hora</th>
+                              <th className="py-3 px-4 font-bold">Fecha</th>
 
                               <th className="py-3 px-4 font-bold">Sucursal</th>
 
@@ -6268,17 +6278,7 @@ export default function ReportesComponent({
 
                                 <td className="py-3 px-4 text-[11px] text-[var(--muted-foreground)]">
 
-                                  {new Date(v.fecha).toLocaleString('es-EC', {
-
-                                    day: '2-digit',
-
-                                    month: 'short',
-
-                                    hour: '2-digit',
-
-                                    minute: '2-digit',
-
-                                  })}
+                                  {formatearFechaReporte(v.fecha)}
 
                                 </td>
 
@@ -10206,9 +10206,7 @@ export default function ReportesComponent({
 
                                         <div className="text-[10px] text-[var(--muted-foreground)]">
 
-                                          {isNaN(new Date(c.ultimoAbono).getTime())
-                                            ? String(c.ultimoAbono).split('T')[0]
-                                            : new Date(c.ultimoAbono).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil' })}
+                                          {formatearFechaReporte(c.ultimoAbono)}
 
                                         </div>
 
@@ -10286,7 +10284,7 @@ export default function ReportesComponent({
 
                                               <span className="text-[10px] text-[var(--muted-foreground)]">
 
-                                                Fecha: {n.fecha}
+                                                Fecha: {formatearFechaReporte(n.fecha)}
 
                                               </span>
 
@@ -10788,7 +10786,7 @@ export default function ReportesComponent({
 
                                     <span className="text-[10px] text-[var(--muted-foreground)]">
 
-                                      Desde {new Date(c.fechaInicio).toLocaleDateString('es-EC')}
+                                      Desde {formatearFechaReporte(c.fechaInicio)}
 
                                     </span>
 
@@ -11542,7 +11540,7 @@ export default function ReportesComponent({
 
                               <td className="py-2.5 px-3.5 text-[var(--muted-foreground)] font-mono text-[11px]">
 
-                                {new Date(ab.fecha).toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                {formatearFechaReporte(ab.fecha)}
 
                               </td>
 
@@ -12454,7 +12452,7 @@ export default function ReportesComponent({
 
                               <div className="text-[10px] text-[var(--muted-foreground)]">
 
-                                Fecha: {new Date(lote.fechaCompra).toLocaleDateString('es-EC')} · {lote.itemsCount || 0} modelos/curvas
+                                Fecha: {formatearFechaReporte(lote.fechaCompra)} · {lote.itemsCount || 0} modelos/curvas
 
                               </div>
 
@@ -13596,7 +13594,7 @@ export default function ReportesComponent({
 
                                                   <div className="text-[10px] text-[var(--muted-foreground)] flex justify-between">
 
-                                                    <span>Ingreso: {new Date(lote.entryDate).toLocaleDateString('es-EC')}</span>
+                                                    <span>Ingreso: {formatearFechaReporte(lote.entryDate)}</span>
 
                                                     {lote.tallaNumero && <span>Talla: T{lote.tallaNumero}</span>}
 
@@ -14150,7 +14148,7 @@ export default function ReportesComponent({
 
                                     <div className="text-[10px] text-[var(--muted-foreground)]">
 
-                                      {new Date(p.createdAt).toLocaleDateString('es-EC')}
+                                      {formatearFechaReporte(p.createdAt)}
 
                                     </div>
 
@@ -14468,7 +14466,7 @@ export default function ReportesComponent({
 
                   <span className="text-[var(--muted-foreground)]">Fecha:</span>
 
-                  <span className="font-bold">{new Date(ventaPosDetalle.fecha).toLocaleString('es-EC')}</span>
+                  <span className="font-bold">{formatearFechaReporte(ventaPosDetalle.fecha)}</span>
 
                 </div>
 
