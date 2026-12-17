@@ -398,7 +398,7 @@ export default function PersonalizacionComponent({ online }: PersonalizacionProp
   });
 
   const [nivelesCredito, setNivelesCredito] = useState<CreditLevelConfigItem[]>([
-    { nivel: "SIN_CREDITO", comprasRequeridas: 10, limiteDolares: 0, plazoDias: 0 },
+    { nivel: "SIN_CREDITO", comprasRequeridas: 0, limiteDolares: 0, plazoDias: 0 },
     { nivel: "NIVEL_1", comprasRequeridas: 15, limiteDolares: 300, plazoDias: 15 },
     { nivel: "NIVEL_2", comprasRequeridas: 25, limiteDolares: 700, plazoDias: 30 },
     { nivel: "NIVEL_3", comprasRequeridas: 40, limiteDolares: 1500, plazoDias: 30 },
